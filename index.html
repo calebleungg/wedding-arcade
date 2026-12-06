@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#fde8ec">
+<meta name="robots" content="noindex">
+<meta name="description" content="Three little games for Jenny &amp; Caleb's wedding. Pick one and play.">
+<meta property="og:title" content="Wedding Arcade · Jenny &amp; Caleb">
+<meta property="og:description" content="Three little games for our wedding. Pick one and play.">
+<title>Wedding Arcade · Jenny &amp; Caleb</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💍</text></svg>">
+<style>
+  :root {
+    --plum: #5b3a4a;
+    --rose: #e8839b;
+    --rose-deep: #c9647d;
+    --blush: #fde8ec;
+    --gold: #c9973a;
+    --round: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --script: "Snell Roundhand", "Savoye LET", "Dancing Script", "Brush Script MT", cursive;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--blush); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; justify-content: center;
+    background: var(--blush); color: var(--plum); font-family: var(--round);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  .hidden { display: none !important; }
+
+  #stage {
+    position: relative; width: 100%; max-width: 480px; min-height: 100vh; min-height: 100dvh; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: center; gap: 16px;
+    padding: calc(env(safe-area-inset-top, 0px) + 22px) 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
+    background:
+      radial-gradient(60% 34% at 12% 4%, rgba(255, 255, 255, .9), transparent 70%),
+      radial-gradient(55% 30% at 96% 30%, rgba(255, 214, 224, .75), transparent 70%),
+      radial-gradient(70% 34% at 4% 96%, rgba(255, 255, 255, .85), transparent 70%),
+      #fdf1f4;
+  }
+  @media (min-width: 520px) {
+    body { align-items: center; padding: 24px 0; }
+    #stage { min-height: 0; border-radius: 28px; box-shadow: 0 20px 60px rgba(91, 58, 74, .25); padding: 36px 24px 30px; }
+  }
+
+  /* Hearts drifting up behind everything */
+  .hearts { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .hearts i {
+    position: absolute; bottom: -30px; width: 18px; height: 18px; opacity: 0;
+    background: var(--rose);
+    -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 21s-8-5.2-8-11a4.6 4.6 0 0 1 8-3 4.6 4.6 0 0 1 8 3c0 5.800-8 11-8 11z'/></svg>") center / contain no-repeat;
+            mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 21s-8-5.2-8-11a4.6 4.6 0 0 1 8-3 4.6 4.6 0 0 1 8 3c0 5.800-8 11-8 11z'/></svg>") center / contain no-repeat;
+    animation: drift linear infinite;
+  }
+  .best i { font-style: normal; }
+  .best .short { display: none; }
+  .hearts i:nth-child(1) { left: 6%;  animation-duration: 17s; animation-delay: -2s; }
+  .hearts i:nth-child(2) { left: 24%; animation-duration: 22s; animation-delay: -11s; width: 12px; height: 12px; }
+  .hearts i:nth-child(3) { left: 47%; animation-duration: 19s; animation-delay: -6s; width: 14px; height: 14px; background: #f6b8c6; }
+  .hearts i:nth-child(4) { left: 68%; animation-duration: 24s; animation-delay: -16s; }
+  .hearts i:nth-child(5) { left: 86%; animation-duration: 18s; animation-delay: -9s; width: 12px; height: 12px; background: #f6b8c6; }
+  .hearts i:nth-child(6) { left: 93%; animation-duration: 26s; animation-delay: -21s; width: 10px; height: 10px; }
+  @keyframes drift {
+    0%   { transform: translate(0, 0) rotate(-12deg); opacity: 0; }
+    8%   { opacity: .2; }
+    50%  { transform: translate(18px, -55vh) rotate(10deg); }
+    92%  { opacity: .2; }
+    100% { transform: translate(-6px, -112vh) rotate(-8deg); opacity: 0; }
+  }
+
+  header { position: relative; text-align: center; }
+  .couple { letter-spacing: .32em; text-transform: uppercase; font-size: 13px; font-weight: 700; color: var(--gold); margin-right: -.32em; }
+  h1 { font-family: var(--script); font-size: min(48px, 12.4vw); line-height: 1.15; margin: 4px 0 4px; color: var(--rose); font-weight: 700; }
+  .lede { margin: 0; font-weight: 700; font-size: 15px; opacity: .8; }
+
+  .games { position: relative; display: flex; flex-direction: column; gap: 12px; }
+  .game {
+    display: flex; align-items: stretch; gap: 14px; padding: 10px; border-radius: 26px;
+    background: #fff; color: inherit; text-decoration: none; touch-action: manipulation;
+    box-shadow: 0 4px 14px rgba(91, 58, 74, .12); transition: transform .12s, box-shadow .12s;
+    animation: rise .5s cubic-bezier(.2, .8, .3, 1) backwards;
+  }
+  .game:nth-child(2) { animation-delay: .07s; }
+  .game:nth-child(3) { animation-delay: .14s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+  .game:active { transform: scale(.975); box-shadow: 0 2px 6px rgba(91, 58, 74, .14); }
+  .game:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+
+  .art { position: relative; flex: none; width: min(112px, 28.5vw); min-height: 124px; border-radius: 18px; overflow: hidden; background: #dcedf6; }
+  .art svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  .info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 4px 4px 4px 0; }
+  h2 { font-family: var(--script); font-size: min(31px, 7.7vw); line-height: 1.05; margin: 0; color: var(--rose); font-weight: 700; }
+  .tag { margin: 0; font-size: 13.5px; line-height: 1.35; font-weight: 600; opacity: .78; }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 5px; min-height: 37px; }
+  .play {
+    flex: none; border-radius: 999px; font-weight: 800; font-size: 16px; color: #fff; background: var(--rose);
+    padding: 7px 20px; margin-bottom: 4px; box-shadow: 0 4px 0 var(--rose-deep), 0 8px 16px rgba(232, 131, 155, .3);
+  }
+  .game:active .play { transform: translateY(3px); box-shadow: 0 1px 0 var(--rose-deep); }
+  .stats {
+    min-width: 0; display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px;
+    font-size: 13px; line-height: 1.3; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .champ { display: flex; align-items: baseline; gap: 4px; animation: fade .4s; }
+  .champ .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .champ .sc { flex: none; color: var(--gold); font-weight: 900; }
+  .best { font-size: 12.5px; font-weight: 700; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+  @keyframes fade { from { opacity: 0; } }
+
+  footer { position: relative; text-align: center; font-size: 13.5px; line-height: 1.45; font-weight: 600; opacity: .72; padding: 0 12px; text-wrap: balance; }
+
+  @media (max-height: 720px) {
+    #stage { gap: 12px; padding-top: calc(env(safe-area-inset-top, 0px) + 14px); padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+    .games { gap: 10px; }
+    .game { padding: 8px; }
+    .art { min-height: 116px; }
+    .row { margin-top: 3px; }
+  }
+  @media (max-width: 350px) {
+    .game { gap: 10px; }
+    .tag { font-size: 13px; }
+    .best .long { display: none; }
+    .best .short { display: inline; }
+    .play { padding: 7px 15px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hearts { display: none; }
+    .game, .champ { animation: none; }
+    .game, .play { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main id="stage">
+  <div class="hearts" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+  <!-- Shared drawings: the bride and groom (feet at 0,0), a frosted platform, a ring. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <g id="bride" stroke-linecap="round">
+        <path d="M0-84Q-40-52-29-8L29-8Q40-52 0-84Z" fill="rgba(255,255,255,.72)" stroke="rgba(243,196,208,.9)" stroke-width="1.2"/>
+        <path d="M-9-36L-19-24M9-36L19-24" stroke="#f7d6bf" stroke-width="5" fill="none"/>
+        <path d="M-9-32Q-21-22-24-4Q0 3 24-4Q21-22 9-32Z" fill="#fff" stroke="#f2c4d0" stroke-width="1.5"/>
+        <rect x="-10" y="-42" width="20" height="14" rx="5" fill="#fff" stroke="#f2c4d0" stroke-width="1.5"/>
+        <path d="M-9.500-29.500L9.500-29.500" stroke="#e8839b" stroke-width="2.5"/>
+        <image href="assets/jenny.png" x="-32.150" y="-98.600" width="64.300" height="69.600"/>
+      </g>
+      <g id="groom" stroke-linecap="round">
+        <rect x="-10" y="-12" width="8" height="12" rx="3" fill="#23253a"/>
+        <rect x="2" y="-12" width="8" height="12" rx="3" fill="#23253a"/>
+        <path d="M-12-35L-21-22M12-35L21-22" stroke="#2f3247" stroke-width="6" fill="none"/>
+        <circle cx="-21" cy="-21" r="3.400" fill="#f7d6bf"/><circle cx="21" cy="-21" r="3.400" fill="#f7d6bf"/>
+        <rect x="-14" y="-42" width="28" height="33" rx="8" fill="#2f3247"/>
+        <path d="M-6-42L6-42L0-24Z" fill="#fff"/>
+        <path d="M0-33L-7-37L-7-29ZM0-33L7-37L7-29Z" fill="#e8839b"/>
+        <image href="assets/caleb.png" x="-25" y="-98.600" width="50.050" height="69.600"/>
+      </g>
+      <g id="plat">
+        <rect x="1" y="3" width="44" height="10" rx="5" fill="rgba(91,58,74,.13)"/>
+        <rect width="44" height="10" rx="5" fill="#fff4e4"/>
+        <path d="M5 0h34a5 5 0 0 1 5 5H0a5 5 0 0 1 5-5Z" fill="#f9b0c3"/>
+        <circle cx="8" cy="5" r="2.300" fill="#f9b0c3"/><circle cx="17" cy="5" r="2.300" fill="#f9b0c3"/>
+        <circle cx="27" cy="5" r="2.300" fill="#f9b0c3"/><circle cx="36" cy="5" r="2.300" fill="#f9b0c3"/>
+        <rect x="6" y="1.500" width="12" height="1.200" rx=".6" fill="rgba(255,255,255,.7)"/>
+      </g>
+      <g id="ring">
+        <circle r="5" fill="none" stroke="#e9b949" stroke-width="2.200"/>
+        <path d="M0-10.500L3.200-7L0-3.500L-3.200-7Z" fill="#bfe6f5" stroke="#fff" stroke-width=".7"/>
+      </g>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#bfe2f4"/><stop offset="1" stop-color="#fbe7ec"/>
+      </linearGradient>
+      <pattern id="tiles" width="22" height="22" patternUnits="userSpaceOnUse">
+        <rect width="22" height="22" fill="#fdeee4"/><rect width="11" height="11" fill="#f8e0d2"/><rect x="11" y="11" width="11" height="11" fill="#f8e0d2"/>
+      </pattern>
+    </defs>
+  </svg>
+
+  <header>
+    <div class="couple">Jenny &amp; Caleb</div>
+    <h1>Wedding Arcade</h1>
+    <p class="lede">Three little games. Pick one and play!</p>
+  </header>
+
+  <nav class="games" aria-label="Games">
+    <a class="game" href="../leap-of-love/" data-game="leap">
+      <div class="art">
+        <svg viewBox="0 0 112 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="112" height="132" fill="url(#sky)"/>
+          <g fill="#fff" opacity=".6">
+            <circle cx="88" cy="24" r="11"/><circle cx="101" cy="28" r="9"/><circle cx="76" cy="29" r="7"/><rect x="72" y="28" width="38" height="9" rx="4.500"/>
+            <circle cx="10" cy="78" r="10"/><circle cx="22" cy="82" r="7"/><rect x="-4" y="81" width="32" height="8" rx="4"/>
+          </g>
+          <use href="#plat" x="62" y="4"/>
+          <use href="#plat" x="5" y="27"/>
+          <use href="#plat" x="72" y="60"/>
+          <use href="#plat" x="26" y="106"/>
+          <use href="#ring" x="27" y="19"/>
+          <use href="#bride" transform="translate(50 97) rotate(-7) scale(.56)"/>
+        </svg>
+      </div>
+      <div class="info">
+        <h2>Leap of Love</h2>
+        <p class="tag">Tilt to steer and bounce as high as you can.</p>
+        <div class="row"><span class="play">Play</span><div class="stats"><span class="champ hidden"></span><span class="best hidden"></span></div></div>
+      </div>
+    </a>
+
+    <a class="game" href="../aisle-be-there/" data-game="aisle">
+      <div class="art">
+        <svg viewBox="0 0 112 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="112" height="132" fill="#cfe3b8"/>
+          <rect y="0" width="112" height="22" fill="#c3dcab"/>
+          <!-- pond with a flower-trimmed raft -->
+          <rect y="22" width="112" height="24" fill="#b3d9f0"/>
+          <path d="M6 28q5-2 10 0M88 41q5-2 10 0" stroke="#fff" stroke-width="1.300" fill="none" stroke-linecap="round" opacity=".8"/>
+          <rect x="30" y="27" width="54" height="16" rx="5" fill="#c79f63"/>
+          <rect x="30" y="26" width="54" height="15" rx="5" fill="#dcb983"/>
+          <path d="M43.500 27v13M57 27v13M70.500 27v13" stroke="#c79f63" stroke-width="1"/>
+          <g><circle cx="35" cy="26.500" r="1.800" fill="#f9b0c3"/><circle cx="46" cy="26.500" r="1.800" fill="#fff"/><circle cx="57" cy="26.500" r="1.800" fill="#f9b0c3"/><circle cx="68" cy="26.500" r="1.800" fill="#fff"/><circle cx="79" cy="26.500" r="1.800" fill="#f9b0c3"/></g>
+          <!-- the aisle -->
+          <rect y="66" width="112" height="44" fill="url(#tiles)"/>
+          <path d="M14 55l1-4M17 55v-4.500M20 55l-1-4M92 119l1-4M95 119v-4.500M98 119l-1-4" stroke="#a9c98f" stroke-width="1.200" stroke-linecap="round"/>
+          <!-- flower pot -->
+          <g transform="translate(94 62)">
+            <ellipse cx="0" cy="1" rx="10" ry="2.800" fill="rgba(91,58,74,.12)"/>
+            <rect x="-5" y="-12" width="10" height="12" rx="1.500" fill="#fff"/><rect x="-6.500" y="-2" width="13" height="3" rx="1.200" fill="#f3ecec"/>
+            <ellipse cx="-9" cy="-14" rx="4" ry="2" fill="#9cc9a0" transform="rotate(-25 -9 -14)"/><ellipse cx="9" cy="-14" rx="4" ry="2" fill="#9cc9a0" transform="rotate(25 9 -14)"/>
+            <circle cx="-4" cy="-16" r="4.600" fill="#f9b0c3"/><circle cx="4.500" cy="-15.500" r="4.600" fill="#f28ea6"/><circle cx="0" cy="-20" r="4.600" fill="#fff"/>
+            <circle cx="-4" cy="-16" r="1.400" fill="#f6d77a"/><circle cx="4.500" cy="-15.500" r="1.400" fill="#f6d77a"/><circle cx="0" cy="-20" r="1.400" fill="#f6d77a"/>
+          </g>
+          <ellipse cx="22" cy="89" rx="6" ry="1.800" fill="rgba(91,58,74,.12)"/>
+          <use href="#ring" x="22" y="82"/>
+          <ellipse cx="60" cy="107" rx="13" ry="3.200" fill="rgba(91,58,74,.14)"/>
+          <use href="#groom" transform="translate(60 106) scale(.56)"/>
+        </svg>
+      </div>
+      <div class="info">
+        <h2>Aisle Be There</h2>
+        <p class="tag">Hop up the aisle and dodge the wedding party.</p>
+        <div class="row"><span class="play">Play</span><div class="stats"><span class="champ hidden"></span><span class="best hidden"></span></div></div>
+      </div>
+    </a>
+
+    <a class="game" href="../tiers-of-joy/" data-game="tiers">
+      <div class="art">
+        <svg viewBox="0 0 112 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="112" height="132" fill="url(#sky)"/>
+          <g fill="#fff" opacity=".65"><circle cx="18" cy="20" r="8"/><circle cx="28" cy="23" r="6"/><rect x="8" y="22" width="28" height="7" rx="3.500"/></g>
+          <path d="M-10 132q66-34 132-6v10h-132Z" fill="#b9dcae"/>
+          <!-- balloons carrying the next tier -->
+          <g transform="translate(66 0)">
+            <path d="M-9 23Q-6 36-2 47M2 14Q2 32 0 47M12 24Q7 38 2 47" stroke="#a79ba4" stroke-width=".8" fill="none"/>
+            <ellipse cx="-10" cy="14" rx="7" ry="9" fill="#e8839b"/><ellipse cx="13" cy="15" rx="7" ry="9" fill="#fff"/><ellipse cx="2" cy="6" rx="7" ry="9" fill="#9cc9a0"/>
+            <ellipse cx="-12.500" cy="10" rx="1.600" ry="2.600" fill="#fff" opacity=".55"/><ellipse cx="-.5" cy="2" rx="1.600" ry="2.600" fill="#fff" opacity=".55"/>
+          </g>
+          <g transform="translate(38 47)">
+            <rect width="56" height="14" rx="3" fill="#fde0cc"/>
+            <path d="M0 3a3 3 0 0 1 3-3h50a3 3 0 0 1 3 3v2.500H0Z" fill="#fff"/>
+            <path d="M6 5v3M15 5v5M25 5v2.500M35 5v4.500M44 5v3M51 5v4" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <!-- the cake so far -->
+          <rect x="12" y="122" width="88" height="3" rx="1.500" fill="#e4bb5a"/>
+          <g transform="translate(18 108)">
+            <rect width="76" height="14" rx="3" fill="#fffaf5"/>
+            <path d="M0 3a3 3 0 0 1 3-3h70a3 3 0 0 1 3 3v2.500H0Z" fill="#f9b0c3"/>
+            <path d="M8 5v4M19 5v2.500M30 5v5M42 5v3M53 5v4.500M64 5v2.500M71 5v4" stroke="#f9b0c3" stroke-width="3" stroke-linecap="round"/>
+            <g fill="#e9b949"><circle cx="6" cy="12" r=".9"/><circle cx="16" cy="12" r=".9"/><circle cx="26" cy="12" r=".9"/><circle cx="36" cy="12" r=".9"/><circle cx="46" cy="12" r=".9"/><circle cx="56" cy="12" r=".9"/><circle cx="66" cy="12" r=".9"/></g>
+          </g>
+          <g transform="translate(21 94)">
+            <rect width="70" height="14" rx="3" fill="#f9d3dd"/>
+            <path d="M0 3a3 3 0 0 1 3-3h64a3 3 0 0 1 3 3v2.500H0Z" fill="#fff"/>
+            <path d="M7 5v3M17 5v5M28 5v2.500M39 5v4M50 5v3M60 5v5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(24 80)">
+            <rect width="62" height="14" rx="3" fill="#d6ebd3"/>
+            <path d="M0 3a3 3 0 0 1 3-3h56a3 3 0 0 1 3 3v2.500H0Z" fill="#fff"/>
+            <path d="M8 5v4.500M18 5v2.500M29 5v4M41 5v3M52 5v5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(27 66)">
+            <rect width="56" height="14" rx="3" fill="#e6dcf3"/>
+            <path d="M0 3a3 3 0 0 1 3-3h50a3 3 0 0 1 3 3v2.500H0Z" fill="#fff"/>
+            <path d="M7 5v3M16 5v5M27 5v2.500M37 5v4.500M47 5v3" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
+      <div class="info">
+        <h2>Tiers of Joy</h2>
+        <p class="tag">Tap to stack the wedding cake sky-high.</p>
+        <div class="row"><span class="play">Play</span><div class="stats"><span class="champ hidden"></span><span class="best hidden"></span></div></div>
+      </div>
+    </a>
+  </nav>
+
+  <footer>Add your name in any game to join its leaderboard 🏆</footer>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* ───────────────────────── Edit me ───────────────────────── */
+// The games' shared Firebase Realtime Database. Leave '' to hide the leaders.
+const LB_URL = 'https://leap-of-love-2f1f30-default-rtdb.asia-southeast1.firebasedatabase.app';
+// data-game on each card → that game's leaderboard path and the prefix of the keys it saves on this phone.
+const GAMES = {
+  leap: { path: 'scores', key: 'leap' },
+  aisle: { path: 'aisle', key: 'aisle' },
+  tiers: { path: 'tiers', key: 'tiers' },
+};
+/* ─────────────────────────────────────────────────────────── */
+
+const saved = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const fmt = (n) => Math.round(n).toLocaleString('en');
+
+// "Your best 120" on each card, from the score the game saved on this phone.
+function showBests() {
+  for (const card of document.querySelectorAll('.game')) {
+    const game = GAMES[card.dataset.game]; if (!game) continue;
+    const best = +saved(`${game.key}-best`) || 0, el = card.querySelector('.best');
+    el.textContent = '';
+    for (const [cls, text] of [['long', 'Your best '], ['short', 'Best ']]) {
+      const i = document.createElement('i'); i.className = cls; i.textContent = text; el.append(i);
+    }
+    el.append(fmt(best));
+    el.classList.toggle('hidden', best <= 0);
+  }
+}
+
+// "👑 Sam 1,240" — whoever is top of each game's leaderboard right now.
+async function showLeader(card, game) {
+  const res = await fetch(`${LB_URL}/${game.path}.json`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`leaderboard ${res.status}`);
+  const top = Object.entries((await res.json()) || {})
+    .filter(([, v]) => v && typeof v.score === 'number' && typeof v.name === 'string')
+    .map(([id, v]) => ({ id, name: v.name, score: v.score, t: v.t || 0 }))
+    .sort((a, b) => b.score - a.score || a.t - b.t)[0];
+  const el = card.querySelector('.champ');
+  el.textContent = '';
+  if (!top) { el.classList.add('hidden'); return; }
+  const mine = top.id === saved(`${game.key}-id`);
+  for (const [cls, text] of [['', '👑'], ['nm', mine ? 'You!' : top.name], ['sc', fmt(top.score)]]) {
+    const sp = document.createElement('span'); sp.className = cls; sp.textContent = text; el.append(sp);
+  }
+  el.title = `Top score: ${top.name}, ${fmt(top.score)}`;
+  el.classList.remove('hidden');
+}
+
+let lastFetch = 0;
+function refresh() {
+  showBests();
+  if (!LB_URL || Date.now() - lastFetch < 8000) return;
+  lastFetch = Date.now();
+  for (const card of document.querySelectorAll('.game')) {
+    const game = GAMES[card.dataset.game];
+    if (game) showLeader(card, game).catch(() => { /* offline: the card still works without it */ });
+  }
+}
+
+// pageshow also fires when a guest comes back from a game with the back button.
+window.addEventListener('pageshow', refresh);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+})();
+</script>
+</body>
+</html>
