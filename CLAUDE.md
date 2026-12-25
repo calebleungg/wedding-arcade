@@ -9,6 +9,8 @@ The menu for Jenny & Caleb's wedding games. Guests open it on their phones and p
 | `aisle-be-there` | Tap and swipe to hop up the aisle | https://calebleungg.github.io/aisle-be-there/ |
 | `tiers-of-joy` | Tap to stack a wedding cake | https://calebleungg.github.io/tiers-of-joy/ |
 
+A fourth game, **Tug of Vows**, lives in this repo's `tug-of-vows/` folder: https://calebleungg.github.io/wedding-arcade/tug-of-vows/. It is a tapping race between two phones, and it is **not on the menu yet**.
+
 ## How it is built
 
 - Plain HTML, CSS and JavaScript. No build step, no dependencies. This repo is one `index.html`; each game is `index.html` + `game.js` + `assets/`.
@@ -28,10 +30,18 @@ One Firebase Realtime Database (project `leap-of-love-2f1f30`) holds all three b
 - Anyone can read the boards. Each phone writes one entry, and its score can only go up. Names are at most 16 characters and scores at most 100,000. A new board or field needs a rules change first.
 - These are guests' real scores. Never send test scores to it.
 
+## Tug of Vows
+
+- One phone starts a game and shows a QR code and a four-letter code; the other joins. Both share one record, `/tug/<code>`, in the same database. Its shape is described above `STAMP` in `tug-of-vows/game.js`.
+- Neither phone decides who won. Each works it out from the same quarter-second tap counts, so keep `judge()` free of anything only one phone knows.
+- `/tug` needs the rules in `leap-of-love/database.rules.json` to be published. Without them, the game says two-phone games aren't switched on.
+- Faces come from `../aisle-be-there/assets/`.
+- **Test links:** `?demo` plays the computer by itself; add `&nobot` to tap by hand. Neither touches the database. On localhost, `?db=http://127.0.0.1:9000` uses another database.
+
 ## Test
 
     node tools/smoke.js                    # local checkouts, side by side
     node tools/smoke.js --live             # the deployed site
     node tools/smoke.js --shots /tmp/shots # also save screenshots
 
-It opens the menu, plays every game to game over and checks its leaderboard. The leaderboard is faked, so nothing reaches the real one. It needs Playwright with Chromium.
+It opens the menu, plays every game to game over and checks its leaderboard. Locally it also plays Tug of Vows between two phones. The database is faked, so nothing reaches the real one. It needs Playwright with Chromium.
