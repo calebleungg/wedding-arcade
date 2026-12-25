@@ -26,7 +26,7 @@ GitHub Pages serves the `main` branch of each repo. Merging to `main` puts the c
 
 One Firebase Realtime Database (project `leap-of-love-2f1f30`) holds all three boards: `/scores` (Leap of Love), `/aisle` and `/tiers`. The menu and the games call it over plain HTTPS, with no Firebase SDK and no key.
 
-- Its access rules live in `leap-of-love/database.rules.json`. They do **not** deploy with Pages: run `npx firebase-tools deploy --only database` in `leap-of-love`, signed in to the Google account that owns the project.
+- Its access rules live in `leap-of-love/database.rules.json`. Merging a change to that file publishes it through a GitHub Actions workflow in `leap-of-love`; that repo's `CLAUDE.md` has the details.
 - Anyone can read the boards. Each phone writes one entry, and its score can only go up. Names are at most 16 characters and scores at most 100,000. A new board or field needs a rules change first.
 - These are guests' real scores. Never send test scores to it.
 
