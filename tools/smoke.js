@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Smoke test for the arcade menu and every game, on a phone-sized screen.
-// Tug of Vows is played against the computer and, locally, between two phones.
+// Tug of Vows and Last Slice are played against the computer and, locally, between phones.
 //
 //   node tools/smoke.js                     test the local checkouts (the four repos side by side)
 //   node tools/smoke.js --live              test the deployed site
@@ -52,7 +52,7 @@ function serve() {
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
 }
 
-// A stand-in for the Firebase database that connects the two phones in Tug of Vows:
+// A stand-in for the Firebase database that connects the phones in Tug of Vows and Last Slice:
 // reads, writes and the live feed, without the access rules.
 function fakeDatabase() {
   let data = {};
@@ -125,10 +125,12 @@ function fakeDatabase() {
       await page.click('.home');
       await page.waitForURL('**/wedding-arcade/');
     }
-    await page.click('[data-game="tug"]');
-    await page.waitForURL('**/wedding-arcade/tug-of-vows/');
-    await page.click('.home');
-    await page.waitForURL('**/wedding-arcade/');
+    for (const [key, folder] of [['tug', 'tug-of-vows'], ['slice', 'last-slice']]) {
+      await page.click(`[data-game="${key}"]`);
+      await page.waitForURL(`**/wedding-arcade/${folder}/`);
+      await page.click('.home');
+      await page.waitForURL('**/wedding-arcade/');
+    }
   }));
 
   for (const game of GAMES) {
@@ -168,6 +170,30 @@ function fakeDatabase() {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'tug-of-vows-playing.png') });
     await isOver(page);
     if (!/you [1-9]/.test(await page.textContent('#overDetail'))) throw new Error('taps were not counted');
+    if (calls.length) throw new Error('playing the computer used the database');
+  }));
+
+  const sliceUrl = `${base}/wedding-arcade/last-slice/`;
+  const sliceOver = (page) => page.waitForSelector('#over:not(.hidden)', { timeout: 120000 });
+  // Grabs this many milliseconds after "Cake!" goes up, and leaves the fakes alone.
+  const grabCake = (page, delay) => page.evaluate((ms) => {
+    let up = false;
+    new MutationObserver(() => {
+      const cake = document.querySelector('#bubble').className === 'word' && document.querySelector('#says').textContent === 'Cake!';
+      if (cake && !up) setTimeout(() => document.querySelector('#c').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), ms);
+      up = cake;
+    }).observe(document.querySelector('#bubble'), { attributes: true, subtree: true, childList: true });
+  }, delay);
+  const slicePoints = (page) => page.$$eval('.result', (rows) => rows.map((r) => `${r.dataset.seat} ${r.querySelector('.pts').textContent}`).join(', '));
+  checks.push(check('last-slice against the computer', async (page, calls) => {
+    await page.goto(sliceUrl);
+    await page.fill('#nameInput', 'Smoke');
+    await grabCake(page, 200);                    // quicker than the computer ever is
+    await page.click('#practise');
+    await page.waitForSelector('#bubble.good', { timeout: 30000 });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'last-slice-playing.png') });
+    await sliceOver(page);
+    if (!(await slicePoints(page)).startsWith('a 10')) throw new Error(`the quickest player did not win every slice: ${await slicePoints(page)}`);
     if (calls.length) throw new Error('playing the computer used the database');
   }));
   let db = null;
@@ -225,6 +251,31 @@ function fakeDatabase() {
         const scores = [];
         for (const page of [one, two, three]) scores.push(await page.textContent('#overTally'));
         if (scores.join(', ') !== '0 – 1, 0 – 1, 1 – 0') throw new Error(`wrong team result: ${scores.join(', ')}`);
+      } finally { await Promise.all(phones.map((c) => c.close())); }
+    }));
+    checks.push(check('last-slice on three phones', async (one) => {
+      const phones = await Promise.all([1, 2].map(() => browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true })));
+      try {
+        const [two, three] = await Promise.all(phones.map((c) => c.newPage()));
+        await one.goto(sliceUrl + query);
+        await one.fill('#nameInput', 'One');
+        await one.click('#create');
+        await one.waitForFunction(() => /^[A-Z]{4}$/.test(document.querySelector('#code').textContent));
+        const code = await one.textContent('#code');
+        for (const [page, name] of [[two, 'Two'], [three, 'Three']]) {
+          await page.goto(`${sliceUrl}${query}&join=${code}`);
+          await page.fill('#nameInput', name);
+          await page.click('#create');
+          await page.waitForSelector('#lobby:not(.hidden)');       // one at a time: the stand-in database can't refuse a taken seat
+        }
+        await one.waitForFunction(() => document.querySelectorAll('.slot:not(.empty)').length === 3);
+        await grabCake(one, 900); await grabCake(two, 300);        // the third never grabs
+        for (const page of [one, two, three]) await page.click('#ready');
+        await Promise.all([one, two, three].map(sliceOver));
+        for (const page of [one, two, three]) {
+          const points = await slicePoints(page);
+          if (points !== 'b 10, a 0, c 0') throw new Error(`wrong result: ${points}`);
+        }
       } finally { await Promise.all(phones.map((c) => c.close())); }
     }));
   }
