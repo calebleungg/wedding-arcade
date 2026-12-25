@@ -336,11 +336,11 @@ const tapsOf = (n, s) => (room && room.k && room.k[`r${n}`] && room.k[`r${n}`][s
 /**
  * Adds up both sides' taps in order. Each side pulls with the average of the players it
  * still has, so three against two is fair and nobody is let down by a flat battery.
- * pos > 0 means side a is ahead.
+ * pos > 0 means side a is ahead. power is each side's total, with the double taps counted twice.
  */
 function judge(n, line) {
   // Counted in sixths of a tap, so that halves and thirds stay whole numbers.
-  const heaveAt = heaveSlice(n), goal = CONFIG.toWin * 6, average = { a: 0, b: 0 };
+  const heaveAt = heaveSlice(n), goal = CONFIG.toWin * 6, power = { a: 0, b: 0 };
   let pos = 0;
   for (let k = 0; k < LAST; k++) {
     const pull = { a: 0, b: 0 };
@@ -348,16 +348,16 @@ function judge(n, line) {
       let sum = 0, here = 0;
       for (const s of line[t]) {
         const v = tapsOf(n, s)[`t${k}`];
-        if (v === undefined) return { done: false, k, pos: pos / 6, average };
+        if (v === undefined) return { done: false, k, pos: pos / 6, power };
         if (v >= 0) { sum += v; here++; }
       }
       pull[t] = here ? sum * 6 / here : 0;
-      average[t] += pull[t] / 6;
+      power[t] += weight(k, heaveAt) * pull[t] / 6;
     }
     pos += weight(k, heaveAt) * (pull.a - pull.b);
-    if (Math.abs(pos) >= goal || (k >= ROUND - 1 && pos)) return { done: true, k: k + 1, pos: pos / 6, average, winner: pos > 0 ? 'a' : 'b' };
+    if (Math.abs(pos) >= goal || (k >= ROUND - 1 && pos)) return { done: true, k: k + 1, pos: pos / 6, power, winner: pos > 0 ? 'a' : 'b' };
   }
-  return { done: true, k: LAST, pos: 0, average, winner: '' };
+  return { done: true, k: LAST, pos: 0, power, winner: '' };
 }
 function tally() {
   const won = { a: 0, b: 0 }, r = room && room.r;
@@ -1046,10 +1046,10 @@ function updateOver() {
   setText('overTally', `${won[side]} – ${won[opp]}`);
   let detail = "We lost touch with the other phone, so that round doesn't count.";
   if (!round.over.lost && isTeams()) {
-    const best = [...round.line.a, ...round.line.b].map((s) => ({ s, taps: count(s) })).sort((x, y) => y.taps - x.taps)[0], av = round.over.average;
-    detail = `Taps each: your side ${av[side].toFixed(1)}, theirs ${av[opp].toFixed(1)}`;
-    if (best.taps && seat(best.s)) detail += `\n⚡ Fastest: ${best.s === mySeat ? 'you' : seat(best.s).name}, ${best.taps}`;
-  } else if (!round.over.lost) detail = `Taps: you ${count(mySeat)}, ${seat(opp).name} ${count(opp)}`;
+    const best = [...round.line.a, ...round.line.b].map((s) => ({ s, taps: count(s) })).sort((x, y) => y.taps - x.taps)[0], power = round.over.power;
+    detail = `Pulling power: your side ${power[side].toFixed(1)}, theirs ${power[opp].toFixed(1)}`;
+    if (best.taps && seat(best.s)) detail += `\n⚡ Fastest: ${best.s === mySeat ? 'you' : seat(best.s).name}, ${best.taps} taps`;
+  } else if (!round.over.lost) detail = `Pulling power: you ${round.over.power[side]}, ${seat(opp).name} ${round.over.power[opp]}`;
   setText('overDetail', detail);
   show('swap', isTeams());
   setText('overStatus', readyLine());
