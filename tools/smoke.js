@@ -206,6 +206,7 @@ function fakeDatabase() {
           await page.goto(`${tugUrl}${query}&join=${code}`);
           await page.fill('#nameInput', name);
           await page.click('#create');
+          await page.waitForSelector('#teams:not(.hidden)');       // one at a time: the stand-in database can't refuse a taken seat
         }
         for (const [page, side] of [[one, 'a'], [two, 'a'], [three, 'b']]) {
           await page.click(`.side[data-side="${side}"] button`);
