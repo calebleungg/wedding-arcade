@@ -193,6 +193,40 @@ function fakeDatabase() {
         if (scores !== '1 – 0, 0 – 1') throw new Error(`the phones disagree about who won: ${scores}`);
       } finally { await context.close(); }
     }));
+    checks.push(check('tug-of-vows in teams, two against one', async (one) => {
+      const phones = await Promise.all([1, 2].map(() => browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })));
+      try {
+        const [two, three] = await Promise.all(phones.map((c) => c.newPage()));
+        await one.goto(tugUrl + query);
+        await one.fill('#nameInput', 'One');
+        await one.click('#createTeam');
+        await one.waitForFunction(() => /^[A-Z]{4}$/.test(document.querySelector('#code').textContent));
+        const code = await one.textContent('#code');
+        for (const [page, name] of [[two, 'Two'], [three, 'Three']]) {
+          await page.goto(`${tugUrl}${query}&join=${code}`);
+          await page.fill('#nameInput', name);
+          await page.click('#create');
+          await page.waitForSelector('#teams:not(.hidden)');       // one at a time: the stand-in database can't refuse a taken seat
+        }
+        for (const [page, side] of [[one, 'a'], [two, 'a'], [three, 'b']]) {
+          await page.click(`.side[data-side="${side}"] button`);
+          await page.click('#ready');
+        }
+        await one.waitForFunction(() => document.querySelector('#timer').textContent === '13', null, { timeout: 15000 });
+        // Two people tapping 4 times each average 4, which loses to one person tapping 5 times.
+        const tap = (page, n) => page.evaluate(async (times) => {
+          for (let i = 0; i < times; i++) {
+            document.querySelector('#c').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            await new Promise((ok) => setTimeout(ok, 120));
+          }
+        }, n);
+        await Promise.all([tap(one, 4), tap(two, 4), tap(three, 5)]);
+        await Promise.all([one, two, three].map(isOver));
+        const scores = [];
+        for (const page of [one, two, three]) scores.push(await page.textContent('#overTally'));
+        if (scores.join(', ') !== '0 – 1, 0 – 1, 1 – 0') throw new Error(`wrong team result: ${scores.join(', ')}`);
+      } finally { await Promise.all(phones.map((c) => c.close())); }
+    }));
   }
   await Promise.all(checks);
 

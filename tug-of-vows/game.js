@@ -34,6 +34,7 @@ const CONFIG = {
   seconds: 15,           // length of a round
   toWin: 26,             // how many taps ahead pulls the couple right over the line
   computer: 6.2,         // how fast the computer taps, per second
+  sides: { a: "Bride's side", b: "Groom's side" },     // the two teams in a team game
   wins: ['To have and to haul!', 'You tied the knot!', 'Heave-ho-ly matrimony!', 'I do… win!'],
   losses: ['Swept off your feet!', 'Jilted at the rope!', 'Dragged down the aisle!', 'So close to happily ever after!'],
 };
@@ -45,6 +46,8 @@ const LAST = ROUND + 40, EXTRA = ROUND + 4;       // a tied round goes to sudden
 const CAP = 5;                                    // most taps counted per slice (20 a second)
 const HEAVE = 8, FINALE = 12;                     // slices where taps count double: a surprise one, and the end
 const COUNTDOWN = 3800, QUIET = 12000;            // how long without a word before a phone counts as gone
+const SIDE_MAX = 3, SEATS = ['a', 'b', 'c', 'd', 'e', 'f'];     // a team game is up to three a side
+const GONE = 16;                                  // slices behind before a team plays on without someone
 const TEAM = { a: '#e8839b', b: '#6aa583' }, TEAM_LIGHT = { a: '#ffd6de', b: '#d6ebd3' };
 const QS = new URLSearchParams(location.search);
 // Testing: ?demo plays the computer by itself and never touches the database. Add &nobot to tap by hand.
@@ -131,20 +134,27 @@ const sfx = {
 const buzz = (ms) => { if (navigator.vibrate) navigator.vibrate(ms); };
 
 /* ───────────────────────── The shared match ─────────────────────────
-   Both phones read and write one small record, tug/<code>:
+   Every phone reads and writes one small record, tug/<code>:
      t   when it was made
-     p   the two seats, a (who started it) and b (who joined): id, name, who (captain),
-         hb (last sign of life), ready (the round they're ready for), left
-     r   the current round: n (its number) and at (when it starts, in server time)
-     k   taps: k/r<round>/<seat>/t<slice> = taps in that quarter second
-   Neither phone decides who won. Each works it out from the same taps, so they
+     max 3 in a team game (up to three a side); missing in a 1 v 1
+     p   the seats: a (who started it) and b, or a to f in a team game. Each has id, name,
+         who (captain), hb (last sign of life), ready (the round they're ready for), left,
+         and in a team game, team (a or b, once they've chosen a side)
+     r   the current round: n (its number) and at (when it starts, in server time). A team
+         game adds a and b (the seats on each side, like "ace") and wa and wb (rounds won so far)
+     k   taps: k/r<round>/<seat>/t<slice> = taps in that quarter second, or -1 if they'd dropped out
+   No phone decides who won. Each works it out from the same taps, so they
    always agree, and a slow connection never costs anyone a tap.                     */
 const STAMP = { '.sv': 'timestamp' };             // the server fills in its own time
-let room = null, link = null, side = 'a', code = '';
+let room = null, link = null, code = '';
+let mySeat = 'a', side = 'a';                     // where we sit, and which side we pull for (the same thing in a 1 v 1)
 let clockOff = 0, bestRtt = Infinity;             // server time minus this phone's time
 const now = () => Date.now() + clockOff;
 const other = () => (side === 'a' ? 'b' : 'a');
 const seat = (s) => (room && room.p && room.p[s]) || null;
+const isTeams = () => !!room && room.max === SIDE_MAX;
+const taken = () => SEATS.filter((s) => seat(s) && !seat(s).left);
+const onSide = (t) => SEATS.filter((s) => isHere(s) && seat(s).team === t);      // a phone that's gone quiet doesn't hold its place
 const nextRound = () => ((room && room.r && room.r.n) || 0) + 1;
 
 function merge(path, data, patch) {
@@ -193,7 +203,7 @@ class Online {
     if (Date.now() - this.heard > 11000) this.open();
     const t0 = Date.now();
     try {
-      const at = await call('PUT', `${code}/p/${side}/hb`, STAMP), rtt = Date.now() - t0;
+      const at = await call('PUT', `${code}/p/${mySeat}/hb`, STAMP), rtt = Date.now() - t0;
       if (!this.dead && typeof at === 'number' && rtt < bestRtt) { bestRtt = rtt; clockOff = at - (t0 + rtt / 2); }
     } catch { /* the next beat tries again */ }
   }
@@ -211,7 +221,7 @@ class Practice {
   }
   async patch(path, data) { merge(path, data, true); }
   async put(path, data) { merge(path, data); }
-  think() {
+  think() {                                       // the computer's turn to tap
     room.p.b.ready = nextRound();
     if (!round || !room.r || (state !== 'playing' && state !== 'count')) return;
     if (this.round !== round.n) { this.round = round.n; this.done = -1; this.owed = 0; }
@@ -234,20 +244,20 @@ const OFFLINE = "Couldn't reach the other phone. Check your signal and try again
 const me = () => ({ id: myId, name: playerName, who: captain, hb: STAMP, ready: 0 });
 function setClock(serverTime, t0) { const rtt = Date.now() - t0; bestRtt = rtt; clockOff = serverTime - (t0 + rtt / 2); }
 
-async function createGame() {
+async function createGame(teamGame) {
+  const off = teamGame ? "Team games aren't switched on yet. You can still play 1 v 1." : "Two-phone games aren't switched on yet. You can still play the computer.";
   for (let tries = 0; tries < 4; tries++) {
     const c = newCode(), t0 = Date.now();
     try {
-      const made = await call('PUT', c, { t: STAMP, p: { a: me() } });
+      const made = await call('PUT', c, { t: STAMP, p: { a: me() }, ...(teamGame ? { max: SIDE_MAX } : {}) });
       setClock(made.t, t0);
       enter(c, 'a', made);
       return;
     } catch (e) {
       if (!(e instanceof Refused)) throw new Error(OFFLINE);
-      // Refused: either someone is using that code, or the database rules aren't published.
-      await call('GET', c).catch((err) => {
-        throw new Error(err instanceof Refused ? "Two-phone games aren't switched on yet. You can still play the computer." : OFFLINE);
-      });
+      // Refused: either someone is using that code, or the database rules for this aren't published.
+      const there = await call('GET', c).catch((err) => { throw new Error(err instanceof Refused ? off : OFFLINE); });
+      if (!there) throw new Error(off);
     }
   }
   throw new Error('Something went wrong. Please try again.');
@@ -258,23 +268,31 @@ async function joinGame(c) {
   let found;
   try { found = await call('GET', c); } catch (e) { throw new Error(e instanceof Refused ? "Two-phone games aren't switched on yet." : OFFLINE); }
   if (!found || !found.p || !found.p.a) throw new Error(lost);
-  const s = found.p.a.id === myId ? 'a' : 'b', mine = found.p[s], t0 = Date.now();
+  const old = SEATS.find((s) => found.p[s] && found.p[s].id === myId), t0 = Date.now();
+  let s = old, sat = null;
   try {
-    // Coming back to a seat keeps it; otherwise take the empty one.
-    const back = mine && mine.id === myId;
-    const sat = back
-      ? await call('PATCH', `${c}/p/${s}`, { hb: STAMP, left: false })
-      : await call('PUT', `${c}/p/${s}`, me());
-    setClock(sat.hb, t0);
-    found.p[s] = back ? { ...mine, left: false } : sat;
-  } catch (e) { throw new Error(e instanceof Refused ? 'That game already has two players.' : OFFLINE); }
-  if (s === 'b' && (found.p.a.left || now() - found.p.a.hb > 120000)) throw new Error('That game has finished. Ask for a new code.');
+    // Coming back to a seat keeps it. Otherwise take an empty one; the database refuses any that's in use.
+    if (old) sat = { ...found.p[old], ...await call('PATCH', `${c}/p/${old}`, { hb: STAMP, left: false }) };
+    else {
+      const free = (x) => (!found.p[x] || found.p[x].left ? 1 : 0);
+      const seats = (found.max === SIDE_MAX ? SEATS : ['a', 'b']).slice(1).sort((x, y) => free(y) - free(x));
+      for (s of seats) {
+        sat = await call('PUT', `${c}/p/${s}`, me()).catch((e) => { if (e instanceof Refused) return null; throw e; });
+        if (sat) break;
+      }
+    }
+  } catch { throw new Error(OFFLINE); }
+  if (!sat) throw new Error(found.max === SIDE_MAX ? 'That game is full.' : 'That game already has two players.');
+  setClock(sat.hb, t0);
+  found.p[s] = sat;
+  if (s !== 'a' && (found.p.a.left || now() - found.p.a.hb > 120000)) throw new Error('That game has finished. Ask for a new code.');
   enter(c, s, found);
 }
 function enter(c, s, record) {
-  code = c; side = s; room = record; round = null; since = 1; oppId = ''; seen = { hb: -1, at: Date.now() };
+  code = c; mySeat = side = s; room = record; round = null; since = 1; oppId = ''; seen = {}; company = -1;
   const saved = session.get('tug-room', '').split('|');
-  if (saved[0] === c) { oppId = saved[1]; since = +saved[2] || 1; }
+  if (isTeams()) session.set('tug-room', `${c}||`);
+  else if (saved[0] === c) { oppId = saved[1]; since = +saved[2] || 1; }
   link = new Online();
   history.replaceState(null, '', location.pathname + (LOCAL ? location.search.replace(/([?&])join=[^&]*&?/, '$1') : ''));
   keepAwake();
@@ -283,7 +301,7 @@ function enter(c, s, record) {
 }
 function leaveGame(message) {
   if (link) {
-    if (link instanceof Online && !message) call('PATCH', `${code}/p/${side}`, { left: true }).catch(() => {});
+    if (link instanceof Online && !message) call('PATCH', `${code}/p/${mySeat}`, { left: true }).catch(() => {});
     link.close();
   }
   link = null; room = null; round = null; code = ''; bestRtt = Infinity; clockOff = 0;
@@ -301,7 +319,9 @@ async function keepAwake() {                      // so the phone doesn't lock w
 /* ───────────────────────── Rounds ───────────────────────── */
 let round = null;       // { n, heaveAt, mine: taps per slice, live: taps in the slice now, sent, … }
 let since = 1;          // the first round against this opponent; the running score starts there
-let oppId = '', seen = { hb: -1, at: 0 }, asked = 0;
+let oppId = '', asked = 0;
+let seen = {};          // seat → its last sign of life, and when we noticed it
+let company = -1;       // how many people were in the team game last time we looked
 
 /** The surprise "Heave!" is at the same moment on both phones, because both get it from the code. */
 function heaveSlice(n) {
@@ -310,66 +330,123 @@ function heaveSlice(n) {
   return 14 + Math.floor(hash(h % 9973) * (ROUND - FINALE - HEAVE - 18));
 }
 const weight = (k, heaveAt) => (k >= ROUND ? (k < EXTRA ? 0 : 1) : k >= ROUND - FINALE || (k >= heaveAt && k < heaveAt + HEAVE) ? 2 : 1);
-/** Adds up both players' taps in order. pos > 0 means seat a is ahead. */
-function judge(n, a, b) {
-  const heaveAt = heaveSlice(n);
+/** The seats pulling on each side in a round. */
+const lineUp = (r) => (r && r.a && r.b ? { a: [...r.a], b: [...r.b] } : { a: ['a'], b: ['b'] });
+const tapsOf = (n, s) => (room && room.k && room.k[`r${n}`] && room.k[`r${n}`][s]) || {};
+/**
+ * Adds up both sides' taps in order. Each side pulls with the average of the players it
+ * still has, so three against two is fair and nobody is let down by a flat battery.
+ * pos > 0 means side a is ahead.
+ */
+function judge(n, line) {
+  // Counted in sixths of a tap, so that halves and thirds stay whole numbers.
+  const heaveAt = heaveSlice(n), goal = CONFIG.toWin * 6, average = { a: 0, b: 0 };
   let pos = 0;
   for (let k = 0; k < LAST; k++) {
-    const x = a[`t${k}`], y = b[`t${k}`];
-    if (x === undefined || y === undefined) return { done: false, k, pos };
-    pos += weight(k, heaveAt) * (x - y);
-    if (Math.abs(pos) >= CONFIG.toWin || (k >= ROUND - 1 && pos)) return { done: true, k: k + 1, pos, winner: pos > 0 ? 'a' : 'b' };
+    const pull = { a: 0, b: 0 };
+    for (const t of ['a', 'b']) {
+      let sum = 0, here = 0;
+      for (const s of line[t]) {
+        const v = tapsOf(n, s)[`t${k}`];
+        if (v === undefined) return { done: false, k, pos: pos / 6, average };
+        if (v >= 0) { sum += v; here++; }
+      }
+      pull[t] = here ? sum * 6 / here : 0;
+      average[t] += pull[t] / 6;
+    }
+    pos += weight(k, heaveAt) * (pull.a - pull.b);
+    if (Math.abs(pos) >= goal || (k >= ROUND - 1 && pos)) return { done: true, k: k + 1, pos: pos / 6, average, winner: pos > 0 ? 'a' : 'b' };
   }
-  return { done: true, k: LAST, pos: 0, winner: '' };
+  return { done: true, k: LAST, pos: 0, average, winner: '' };
 }
-const tapsOf = (n, s) => (room && room.k && room.k[`r${n}`] && room.k[`r${n}`][s]) || {};
-const verdict = (n) => judge(n, tapsOf(n, 'a'), tapsOf(n, 'b'));
 function tally() {
-  const won = { a: 0, b: 0 };
-  for (let n = since; n < nextRound(); n++) { const v = verdict(n); if (v.done && v.winner) won[v.winner]++; }
+  const won = { a: 0, b: 0 }, r = room && room.r;
+  if (isTeams()) { won.a = (r && r.wa) || 0; won.b = (r && r.wb) || 0; }     // the last rounds' line-ups are gone, so the score is kept
+  for (let n = isTeams() ? Math.max(1, nextRound() - 1) : since; n < nextRound(); n++) {
+    const v = judge(n, lineUp(r)); if (v.done && v.winner) won[v.winner]++;
+  }
   return won;
 }
-function oppHere() {
-  const o = seat(other());
-  return !!o && !o.left && (link instanceof Practice || Date.now() - seen.at < QUIET);
+function isHere(s) {
+  const p = seat(s);
+  return !!p && !p.left && (s === mySeat || link instanceof Practice || (!!seen[s] && Date.now() - seen[s].at < QUIET));
+}
+const sideName = (t) => (isTeams() ? CONFIG.sides[t] : (seat(t) || { name: '' }).name);
+const oppHere = () => isHere(other());
+/** The line-up for the next round of a team game, once everybody here has chosen a side and is ready. */
+function teamsReady(n) {
+  const here = SEATS.filter(isHere);
+  if (!here.every((s) => seat(s).team && seat(s).ready >= n)) return null;
+  const line = {};
+  for (const t of ['a', 'b']) {
+    line[t] = here.filter((s) => seat(s).team === t).slice(0, SIDE_MAX).join('');
+    if (!line[t]) return null;
+  }
+  return line;
 }
 
 /** Works out what this phone should be doing from the shared record. Runs on every change and every frame. */
 function sync() {
   if (!link || !room) return;
   if (link instanceof Practice) link.think();
-  const mine = seat(side), opp = seat(other());
-  if (!mine || (side === 'b' && mine.id !== myId)) return leaveGame('You lost your place in that game. Start a new one!');
-  if (side === 'b' && opp && opp.left) return leaveGame(`${opp.name} ended the game.`);
-  if (opp && opp.hb !== seen.hb) seen = { hb: opp.hb, at: Date.now() };
-  if (opp && !opp.left && opp.id !== oppId) {     // somebody new sat down
-    if (oppId) { since = nextRound(); round = null; }
-    oppId = opp.id; session.set('tug-room', `${code}|${oppId}|${since}`);
-    if (state !== 'menu') { sfx.join(); toLobby(); }
+  const mine = seat(mySeat), host = seat('a'), n = nextRound();
+  if (!mine || (mySeat !== 'a' && mine.id !== myId)) return leaveGame('You lost your place in that game. Start a new one!');
+  if (mySeat !== 'a' && host && host.left) return leaveGame(`${host.name} ended the game.`);
+  for (const s of taken()) if (!seen[s] || seen[s].hb !== seat(s).hb) seen[s] = { hb: seat(s).hb, at: Date.now() };
+  let start = null;
+  if (isTeams()) {
+    side = (state === 'count' || state === 'playing' || state === 'ending' || state === 'over') && round ? round.side : mine.team || 'a';
+    const count = taken().length;
+    if (company >= 0 && count > company) sfx.join();
+    company = count;
+    // Two people can take the last place on a side at once. The later seat gives it back.
+    if (mine.team && onSide(mine.team).indexOf(mySeat) >= SIDE_MAX) chooseSide(null);
+    const line = mySeat === 'a' && teamsReady(n), won = line && tally();
+    if (line) start = { ...line, wa: won.a, wb: won.b };
+  } else {
+    const opp = seat(other());
+    if (opp && !opp.left && opp.id !== oppId) {     // somebody new sat down
+      if (oppId) { since = n; round = null; }
+      oppId = opp.id; session.set('tug-room', `${code}|${oppId}|${since}`);
+      if (state !== 'menu') { sfx.join(); toLobby(); }
+    }
+    if ((!opp || opp.left) && state !== 'lobby') { round = null; toLobby(); }
+    if (mySeat === 'a' && opp && oppHere() && mine.ready >= n && opp.ready >= n) start = {};
   }
-  if ((!opp || opp.left) && state !== 'lobby') { round = null; toLobby(); }
-
-  // The phone that started the match starts each round, once both players are ready.
-  const n = nextRound();
-  if (side === 'a' && opp && oppHere() && mine.ready >= n && opp.ready >= n && Date.now() - asked > 2500) {
+  // The phone that started the match starts each round, once everyone is ready.
+  if (start && Date.now() - asked > 2500) {
     asked = Date.now();
-    link.put('r', { n, at: Math.round(now() + COUNTDOWN) }).catch(() => { /* asks again shortly */ });
+    link.put('r', { n, at: Math.round(now() + COUNTDOWN), ...start }).catch(() => { /* asks again shortly */ });
   }
-  const r = room.r;
-  if (r && (!round || r.n > round.n) && mine.ready >= r.n && now() < r.at + LAST * TICK && !verdict(r.n).done) beginRound(r);
+  const r = room.r, line = lineUp(r);
+  if (r && (!round || r.n > round.n) && mine.ready >= r.n && [...line.a, ...line.b].includes(mySeat) && now() < r.at + LAST * TICK && !judge(r.n, line).done) beginRound(r, line);
+}
+/** Joins one side of a team game, or neither. */
+function chooseSide(team) {
+  const mine = seat(mySeat);
+  if (!mine || mine.team === team || (team && onSide(team).length >= SIDE_MAX)) return;
+  initAudio(); sfx.tap();
+  if (team) mine.team = team; else delete mine.team;
+  mine.ready = 0;
+  const send = () => {
+    const at = seat(mySeat);
+    if (link && at && (at.team || null) === team) link.patch(`p/${mySeat}`, { team, ready: at.ready, hb: STAMP }).catch(() => setTimeout(send, 800));
+  };
+  send();
 }
 function getReady() {
   const n = nextRound();
   initAudio(); sfx.tap();
-  merge(`p/${side}/ready`, n);
-  const send = () => link && nextRound() === n && link.patch(`p/${side}`, { ready: n, hb: STAMP }).catch(() => setTimeout(send, 800));
+  merge(`p/${mySeat}/ready`, n);
+  const send = () => link && nextRound() === n && link.patch(`p/${mySeat}`, { ready: n, hb: STAMP }).catch(() => setTimeout(send, 800));
   if (link instanceof Online) send();
   sync();
 }
-function beginRound(r) {
-  round = { n: r.n, at: r.at, heaveAt: heaveSlice(r.n), mine: { ...tapsOf(r.n, side) }, live: 0, total: 0, unsent: {}, busy: false, over: null, said: {}, beat: 4 };
+function beginRound(r, line) {
+  if (isTeams()) side = line.a.includes(mySeat) ? 'a' : 'b';
+  round = { n: r.n, line, side, at: r.at, heaveAt: heaveSlice(r.n), mine: { ...tapsOf(r.n, mySeat) }, live: 0, total: 0, unsent: {}, filled: {}, busy: false, over: null, said: {}, beat: 4 };
   round.next = Object.keys(round.mine).length;
-  for (const v of Object.values(round.mine)) round.total += v;
+  for (const v of Object.values(round.mine)) round.total += Math.max(0, v);
   shown = 0; endT = 0; particles = []; oppPull = myPull = 0;
   castTeams();
   setState('count');
@@ -388,9 +465,15 @@ async function sendTaps() {
   const rd = round, batch = rd.unsent;
   if (rd.busy || !Object.keys(batch).length) return;
   rd.busy = true; rd.unsent = {};
-  try { await link.patch(`k/r${rd.n}/${side}`, batch); }
+  const wait = () => new Promise((ok) => setTimeout(ok, 250));
+  try { await link.patch(`k/r${rd.n}/${mySeat}`, batch); }
   catch (e) {
-    if (!(e instanceof Refused)) { rd.unsent = { ...batch, ...rd.unsent }; await new Promise((ok) => setTimeout(ok, 250)); }
+    await wait();
+    if (e instanceof Refused) {
+      // We were away so long that some of these were filled in without us. Send the rest.
+      const had = tapsOf(rd.n, mySeat), left = Object.entries(batch).filter(([k]) => had[k] === undefined);
+      if (left.length < Object.keys(batch).length) rd.unsent = { ...Object.fromEntries(left), ...rd.unsent };
+    } else rd.unsent = { ...batch, ...rd.unsent };
   }
   rd.busy = false;
 }
@@ -404,22 +487,54 @@ function tug() {
   const y = spot(side, 0).y;
   if (Math.random() < 0.5) burst(W / 2 + rand(-34, 34), y, double ? 3 : 1, double ? 'heart' : 'dust', double ? GOLDS : DUST, 90);
 }
-/** How far the couple have moved towards us, guessing the last moment the other phone hasn't sent yet. */
+/** In a team game, marks anyone who has dropped out as gone, so that the others can play on. */
+function fillGaps() {
+  if (!isTeams() || link instanceof Practice) return;
+  const at = Math.floor((now() - round.at) / TICK), all = [...round.line.a, ...round.line.b];
+  // Everyone keeps watch in case the phone that started the match is the one that's gone, but they take turns.
+  const patience = GONE + all.indexOf(mySeat) * 5;
+  for (const s of all) {
+    if (s === mySeat || (round.filled[s] && Date.now() - round.filled[s] < 1500)) continue;
+    const had = tapsOf(round.n, s), gaps = {};
+    let k = 0;
+    while (had[`t${k}`] !== undefined) k++;
+    const p = seat(s);
+    if (at - k < (p && !p.left ? patience : 3)) continue;
+    for (; k < Math.min(at - 2, LAST); k++) if (had[`t${k}`] === undefined) gaps[`t${k}`] = -1;
+    if (!Object.keys(gaps).length) continue;
+    round.filled[s] = Date.now();
+    link.patch(`k/r${round.n}/${s}`, gaps).catch(() => { /* they're back, or someone else did it */ });
+  }
+}
+/** How far the couple have moved towards us, guessing the last moment the other phones haven't sent yet. */
 function estimate() {
-  const theirs = tapsOf(round.n, other()), mine = round.mine;
-  let pos = 0, k = 0;
-  for (; k < round.next && theirs[`t${k}`] !== undefined; k++) pos += weight(k, round.heaveAt) * (mine[`t${k}`] - theirs[`t${k}`]);
-  let recent = 0, n = 0;
-  for (let j = k - 1; j >= 0 && n < 6; j--, n++) recent += theirs[`t${j}`];
-  const rate = n ? recent / n : 1.4;
-  round.behind = round.next - k; round.oppRate = rate;
-  for (; k < round.next; k++) pos += weight(k, round.heaveAt) * (mine[`t${k}`] - rate * (round.behind < 12 ? 1 : 0));
-  const part = clamp((now() - round.at) / TICK - round.next, 0, 1);
-  if (round.next < LAST) pos += weight(round.next, round.heaveAt) * (Math.min(CAP, round.live) - rate * part);
+  const part = clamp((now() - round.at) / TICK - round.next, 0, 1), players = {};
+  round.behind = 0;
+  for (const s of [...round.line.a, ...round.line.b]) {
+    const list = s === mySeat ? round.mine : tapsOf(round.n, s);
+    let known = 0, sum = 0, n = 0;
+    while (known < round.next && list[`t${known}`] !== undefined) known++;
+    for (let j = known - 1; j >= 0 && n < 6; j--, n++) sum += list[`t${j}`];
+    const late = round.next - known;
+    if (late > round.behind) round.behind = late;
+    players[s] = { list, known, rate: late > 12 ? 0 : n ? Math.max(0, sum / n) : 1.4 };
+  }
+  const pull = (t, k) => {
+    let sum = 0, here = 0;
+    for (const s of round.line[t]) {
+      const p = players[s], v = k < p.known ? p.list[`t${k}`] : s === mySeat ? Math.min(CAP, round.live) : p.rate * (k === round.next ? part : 1);
+      if (v >= 0) { sum += v; here++; }
+    }
+    return here ? sum / here : 0;
+  };
+  const them = side === 'a' ? 'b' : 'a', rate = (t) => round.line[t].reduce((sum, s) => sum + players[s].rate, 0) / round.line[t].length;
+  round.oppRate = rate(them); round.ourRate = rate(side);
+  let pos = 0;
+  for (let k = 0; k <= Math.min(round.next, LAST - 1); k++) pos += weight(k, round.heaveAt) * (pull(side, k) - pull(them, k));
   return clamp(pos, -CONFIG.toWin * 0.96, CONFIG.toWin * 0.96);
 }
 function playRound(dt) {
-  const t = now() - round.at, opp = seat(other());
+  const t = now() - round.at;
   if (t < 0) {
     const left = Math.ceil(-t / 1000);
     if (left < round.beat && left <= 3) { round.beat = left; showBanner(String(left)); sfx.count(); }
@@ -428,6 +543,7 @@ function playRound(dt) {
   if (state === 'count') { setState('playing'); if (t < 1500) { showBanner('Pull!'); sfx.go(); buzz(60); } }
   if (DEMO && !QS.has('nobot') && Math.random() < dt * 7) tug();
   closeSlices();
+  fillGaps();
   const say = (key, when, text) => {
     if (round.said[key] || round.next < when) return;
     round.said[key] = true;
@@ -435,24 +551,23 @@ function playRound(dt) {
   };
   say('heave', round.heaveAt, 'Heave! ×2');
   say('finale', ROUND - FINALE, 'Last pull! ×2');
-  // Both phones see the round end when, and only when, they have the same taps to judge.
-  const v = judge(round.n, side === 'a' ? round.mine : tapsOf(round.n, 'a'), side === 'b' ? round.mine : tapsOf(round.n, 'b'));
+  // Only taps that have reached the database count, our own included, so every phone
+  // sees the same round end the same way.
+  const v = judge(round.n, round.line);
   if (v.done) return endRound(v);
   if (v.k >= ROUND) say('extra', ROUND, 'Sudden death!');
   shown += (estimate() - shown) * Math.min(1, dt * 9);
   myPull = Math.max(0, myPull - dt * 7);
   oppPull = Math.max(0, oppPull - dt * 7);
-  if (Math.random() < dt * 4 * round.oppRate && opp) oppPull = 1;
-  if (t > (LAST + 28) * TICK || (round.behind > 48 && !oppHere())) endRound(null);
+  if (Math.random() < dt * 4 * round.oppRate) oppPull = 1;
+  if (round.line[side].length > 1 && Math.random() < dt * 3 * round.ourRate) myPull = 1;
+  if (t > (LAST + 28) * TICK || (!isTeams() && round.behind > 48 && !oppHere())) endRound(null);
 }
 function endRound(v) {
   round.over = v || { lost: true }; endT = 0;
-  // Send the last few taps, so the other phone can reach the same result.
-  const rd = round, flush = () => { if (Object.keys(rd.unsent).length && link && round === rd) { sendTaps(); setTimeout(flush, 200); } };
-  flush();
   if (!v) { setState('over'); return; }
   const won = v.winner === side;
-  if (v.winner) { showBanner(won ? 'You win!' : `${seat(other()).name} wins!`); (won ? sfx.win : sfx.lose)(); } else showBanner("It's a tie!");
+  if (v.winner) { showBanner(won ? 'You win!' : `${sideName(other())} wins!`); (won ? sfx.win : sfx.lose)(); } else showBanner("It's a tie!");
   buzz(won ? [60, 60, 120] : 200); cheer = 3;
   setState('ending');
 }
@@ -561,19 +676,25 @@ function drawProp(g, kind, x, y, seed) {
 const PINKS = ['#f8b4c4', '#e8839b', '#ffd6de', '#fff'], GOLDS = ['#f6d77a', '#fff', '#e9b949'], DUST = ['#e6d2bd', '#f3e5d6', '#dcc6b0'];
 let shown = 0;                    // how many taps ahead we look: + pulls the couple down towards us
 let myPull = 0, oppPull = 0, press = 0, cheer = 0, endT = 0, particles = [];
-let teams = { a: [], b: [] }, crowd = [];
+let teams = { a: [], b: [] }, tags = { a: [], b: [] }, crowd = [];     // guests on each side, front first, and their name tags
 
 function castTeams() {
-  // Both phones pick the same helpers, because both shuffle from the same code and captains.
-  const a = seat('a'), b = seat('b'), ids = CONFIG.guests.map((_, i) => i);
+  // Every phone picks the same helpers, because they all shuffle from the same code and captains.
+  const line = round ? round.line : { a: ['a'], b: ['b'] }, ids = CONFIG.guests.map((_, i) => i), a = seat('a'), b = seat('b');
   let seed = a && b ? a.who * 31 + b.who * 7 + (code ? code.charCodeAt(0) + code.charCodeAt(3) * 3 : 0) : 5;
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(hash(++seed) * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  const capA = a ? a.who : captain, capB = b ? b.who : ids.find((i) => i !== capA);
-  const rest = ids.filter((i) => i !== capA && i !== capB);
-  teams = { a: [capA, rest.pop(), rest.pop()], b: [capB, rest.pop(), rest.pop()] };
+  for (const t of ['a', 'b']) {
+    // You're always at the front of your own team.
+    const seats = [...line[t]].sort((x, y) => (y === mySeat) - (x === mySeat));
+    teams[t] = seats.map((s) => (seat(s) ? seat(s).who : t === 'a' ? captain : ids.find((i) => i !== captain)));
+    tags[t] = seats.map((s) => (s === mySeat ? 'You' : (seat(s) || { name: '' }).name));
+  }
+  const rest = ids.filter((i) => !teams.a.includes(i) && !teams.b.includes(i));
+  // In a team game everyone on the rope is a real player. Otherwise two helpers fill out each side.
+  if (!isTeams()) { teams.a.push(rest.pop(), rest.pop()); teams.b.push(rest.pop(), rest.pop()); }
   crowd = rest.slice(0, 8).map((id, i) => ({ id, x: (i % 2 ? W - 36 : 36) + (hash(i * 3) - 0.5) * 22, row: i >> 1, phase: hash(i) * 6.28 }));
 }
-function idleScene() { shown = 0; side = 'a'; particles = []; round = null; castTeams(); }
+function idleScene() { shown = 0; mySeat = side = 'a'; particles = []; round = null; castTeams(); }
 
 const size = () => clamp(H / 760, 0.82, 1.18);
 const midY = () => H * 0.47, travel = () => H * 0.125;
@@ -643,7 +764,7 @@ function drawRope(g, y0, y1, team) {
 function drawTeam(g, s) {
   const sz = size() * 1.04, pull = s === side ? myPull : oppPull, winner = (state === 'ending' || state === 'over') && round && round.over.winner;
   const won = winner === s, lost = !!winner && !won;
-  const list = [2, 1, 0].map((i) => ({ i, ...spot(s, i) }));      // furthest first
+  const list = teams[s].map((_, i) => ({ i, ...spot(s, i) })).reverse();      // furthest first
   for (const m of list) {
     const inward = m.x < W / 2 ? 1 : -1, dx = (W / 2 - m.x) / sz, look = guestLook(teams[s][m.i], s);
     let y = m.y, rot = 0, up = false, hands = [[dx - inward * 2, -17], [dx + inward * 1, -24]];
@@ -669,9 +790,11 @@ function drawCouple(g) {
   for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x, by); g.quadraticCurveTo(x + d * 12, by - 13, x + d * 17, by - 3); g.quadraticCurveTo(x + d * 14, by + 9, x, by); g.fill(); g.stroke(); }
   heartPath(g, x, by, 6); g.fillStyle = '#e8839b'; g.fill(); g.stroke();
 }
-function drawTag(g, text, x, y, team) {
+/** A name tag. towards is -1 to hang it out to the left, 1 to the right, and 0 to centre it. */
+function drawTag(g, text, x, y, team, towards = 0) {
   g.font = '800 13px ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = Math.max(44, g.measureText(text).width + 20);
+  if (towards) x += towards * (w / 2 - 20);
   x = clamp(x, w / 2 + 6, W - w / 2 - 6);
   g.fillStyle = TEAM[team]; rr(g, x - w / 2, y - 11, w, 22, 11); g.fill();
   g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
@@ -706,7 +829,7 @@ function render() {
   }
   const bow = coupleY() - 17 * size();
   drawTeam(g, opp);
-  drawRope(g, spot(opp, 2).y - 40, bow, opp);
+  drawRope(g, spot(opp, teams[opp].length - 1).y - 40, bow, opp);
   drawRope(g, bow, spot(side, 0).y + 6, side);
   drawCouple(g);
   drawTeam(g, side);
@@ -718,9 +841,10 @@ function render() {
   }
   g.globalAlpha = 1;
   if (state === 'count' || state === 'playing' || state === 'ending') {
-    const a = seat(opp);
-    if (a) drawTag(g, a.name, W / 2 - 25, spot(opp, 0).y + 13, opp);
-    drawTag(g, 'You', W / 2 - 25, spot(side, 0).y + 13, side);
+    for (const t of [opp, side]) tags[t].forEach((name, i) => {
+      const at = spot(t, i);
+      drawTag(g, name, at.x, at.y + (isTeams() ? 6 : 13), t, isTeams() ? Math.sign(at.x - W / 2) : 0);
+    });
     if (state !== 'ending') drawPullButton(g);
   }
 }
@@ -744,9 +868,10 @@ function setMuteIcon() { $('mute').textContent = muted ? '🔇' : '🔊'; }
 function buildMenu() {
   $('title').textContent = CONFIG.title; $('coupleName').textContent = CONFIG.couple;
   document.title = `${CONFIG.title} · ${CONFIG.couple}`;
+  for (const el of document.querySelectorAll('.side')) el.querySelector('.who').textContent = CONFIG.sides[el.dataset.side];
   CONFIG.guests.forEach((gst, i) => {
     const b = document.createElement('button'), img = document.createElement('img');
-    b.className = 'face'; b.setAttribute('aria-label', `Captain ${i + 1}`);
+    b.className = 'face'; b.setAttribute('aria-label', `Guest ${i + 1}`);
     img.src = gst.face; img.alt = ''; b.append(img);
     b.addEventListener('click', () => { captain = i; store.set('tug-who', i); markFace(); castTeams(); initAudio(); sfx.tap(); });
     $('faces').append(b);
@@ -776,12 +901,13 @@ async function working(button, label, run, fail) {
 let invited = (QS.get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);     // opened from a QR code or link
 if (invited.length !== 4) invited = '';
 function markInvite() {
-  $('create').textContent = invited ? `Join game ${invited}` : 'Start a game';
+  $('create').textContent = invited ? `Join game ${invited}` : '1 v 1';
+  show('createTeam', !invited);
   $('openJoin').textContent = invited ? 'Start my own game' : 'Join with a code';
 }
 const joinLink = () => `${location.origin}${location.pathname}?join=${code}`;
 function startPractice() {
-  code = ''; side = 'a'; since = 1; round = null; oppId = 'computer'; clockOff = 0;
+  code = ''; mySeat = side = 'a'; since = 1; round = null; oppId = 'computer'; clockOff = 0;
   link = new Practice();
   getReady();
 }
@@ -790,7 +916,13 @@ $('create').addEventListener('click', () => {
   if (needName()) return;
   menuError('');
   if (invited) working($('create'), 'Joining…', () => joinGame(invited), menuError).then(() => { invited = ''; markInvite(); });
-  else working($('create'), 'Setting up…', createGame, menuError);
+  else working($('create'), 'Setting up…', () => createGame(false), menuError);
+});
+$('createTeam').addEventListener('click', () => {
+  initAudio();
+  if (needName()) return;
+  menuError('');
+  working($('createTeam'), 'Setting up…', () => createGame(true), menuError);
 });
 $('openJoin').addEventListener('click', () => {
   initAudio();
@@ -819,10 +951,13 @@ $('share').addEventListener('click', async () => {
 $('ready').addEventListener('click', getReady);
 $('again').addEventListener('click', getReady);
 $('lobbyLeave').addEventListener('click', () => leaveGame());
+for (const b of document.querySelectorAll('.side button')) b.addEventListener('click', () => chooseSide(b.closest('.side').dataset.side));
+$('swap').addEventListener('click', () => { if (isTeams()) { round = null; toLobby(); } });
 $('overLeave').addEventListener('click', () => leaveGame());
 $('mute').addEventListener('click', () => { muted = !muted; store.set('tug-muted', muted ? '1' : '0'); setMuteIcon(); });
 
 function toLobby() {
+  $('lobby').classList.toggle('teams', isTeams());
   setState('lobby');
   $('code').textContent = code;
   window.drawQR($('qr'), joinLink(), '#5b3a4a');
@@ -830,14 +965,62 @@ function toLobby() {
 const setText = (id, text) => { const el = $(id); if (el.textContent !== text) el.textContent = text; };
 /** What the other player is up to, for the lobby and rematch screens. */
 function readyLine() {
-  const opp = seat(other()), mine = seat(side), n = nextRound();
+  if (isTeams()) return teamLine();
+  const opp = seat(other()), mine = seat(mySeat), n = nextRound();
   if (!opp || !mine) return '';
   if (!oppHere()) return `${opp.name}'s phone has gone quiet…`;
   if (mine.ready >= n) return opp.ready >= n ? 'Here we go!' : `Waiting for ${opp.name}…`;
   return opp.ready >= n ? `${opp.name} is ready!` : '';
 }
+function teamLine() {
+  const n = nextRound(), mine = seat(mySeat), others = SEATS.filter((s) => s !== mySeat && isHere(s));
+  const names = (list) => (list.length > 2 ? `${list.length} players` : list.map((s) => seat(s).name).join(' and '));
+  if (!mine) return '';
+  // Joined, or came back, while the others are still pulling.
+  const r = room.r, busyRound = r && now() < r.at + ROUND * TICK && !judge(r.n, lineUp(r)).done;
+  if (busyRound && state === 'lobby') return "They're pulling now. You're in the next round!";
+  if (!mine.team) return 'Choose your side!';
+  for (const t of ['a', 'b']) if (!onSide(t).length) return `Waiting for someone on the ${CONFIG.sides[t].toLowerCase()}…`;
+  const undecided = others.filter((s) => !seat(s).team), slow = others.filter((s) => !(seat(s).ready >= n));
+  if (undecided.length) return `Waiting for ${names(undecided)} to choose a side…`;
+  if (mine.ready >= n) return slow.length ? `Waiting for ${names(slow)}…` : 'Here we go!';
+  return others.length && !slow.length ? 'Everyone else is ready!' : '';
+}
+function updateTeams() {
+  const mine = seat(mySeat), n = nextRound();
+  if (!mine) return;
+  show('versus', false); show('teams', true); show('ready', true);
+  show('invite', SEATS.filter(isHere).length < SEATS.length);
+  setText('lobbyTitle', mine.team ? 'Ready to pull?' : 'Choose your side');
+  setText('lobbyStatus', teamLine());
+  $('ready').disabled = !mine.team || mine.ready >= n;
+  for (const el of document.querySelectorAll('.side')) {
+    const t = el.dataset.side, seats = onSide(t), quiet = taken().filter((s) => seat(s).team === t && !isHere(s)), slots = el.querySelector('.slots'), button = el.querySelector('button');
+    // Only rebuilt when something changes, so that taps on the page always land.
+    const key = JSON.stringify([[...seats, ...quiet].map((s) => [s, seat(s).name, seat(s).who, seat(s).ready >= n, isHere(s)]), mine.team]);
+    if (el.dataset.key === key) continue;
+    el.dataset.key = key;
+    slots.textContent = '';
+    for (let i = 0; i < SIDE_MAX; i++) {
+      const at = [...seats, ...quiet][i], p = at && seat(at), row = document.createElement('div'), name = document.createElement('span');
+      row.className = 'slot';
+      if (p) {
+        const img = document.createElement('img');
+        img.src = (CONFIG.guests[p.who] || CONFIG.guests[0]).face; img.alt = '';
+        row.classList.toggle('ready', p.ready >= n); row.classList.toggle('quiet', !isHere(at));
+        name.textContent = at === mySeat ? 'You' : p.name;
+        row.append(img, name);
+      } else { row.classList.add('empty'); name.textContent = 'Free'; row.append(name); }
+      slots.append(row);
+    }
+    button.disabled = mine.team === t || seats.length >= SIDE_MAX;
+    button.textContent = mine.team === t ? 'Your side' : seats.length >= SIDE_MAX ? 'Full' : mine.team ? 'Swap here' : 'Join';
+  }
+}
 function updateLobby() {
-  const opp = seat(other()), here = !!opp && !opp.left, n = nextRound(), mine = seat(side);
+  if (isTeams()) return updateTeams();
+  show('teams', false);
+  const opp = seat(other()), here = !!opp && !opp.left, n = nextRound(), mine = seat(mySeat);
   show('invite', !here); show('versus', here); show('ready', here);
   setText('lobbyTitle', here ? 'Ready to pull?' : 'Scan to join');
   setText('lobbyStatus', here ? readyLine() : 'Waiting for player two…');
@@ -856,18 +1039,26 @@ function fillOver() {
   $('overMsg').textContent = v.lost ? 'The rope went slack!' : !v.winner ? 'A perfect tie!' : lines[round.n % lines.length];
 }
 function updateOver() {
-  const opp = seat(other()), mine = seat(side), won = tally(), n = nextRound();
-  if (!opp || !mine || !round) return;
-  const taps = (list) => { let sum = 0; for (let k = 0; k < round.over.k; k++) sum += list[`t${k}`] || 0; return sum; };
-  setText('overNames', `You vs ${opp.name}`);
-  setText('overTally', `${won[side]} – ${won[other()]}`);
-  setText('overDetail', round.over.lost ? 'We lost touch with the other phone, so that round doesn\'t count.' : `Taps: you ${taps(round.mine)}, ${opp.name} ${taps(tapsOf(round.n, other()))}`);
+  const mine = seat(mySeat), won = tally(), n = nextRound(), opp = other();
+  if (!mine || !round || (!isTeams() && !seat(opp))) return;
+  const count = (s) => { let sum = 0; for (let k = 0; k < round.over.k; k++) sum += Math.max(0, tapsOf(round.n, s)[`t${k}`] || 0); return sum; };
+  setText('overNames', isTeams() ? `${CONFIG.sides[side]} vs ${CONFIG.sides[opp].toLowerCase()}` : `You vs ${seat(opp).name}`);
+  setText('overTally', `${won[side]} – ${won[opp]}`);
+  let detail = "We lost touch with the other phone, so that round doesn't count.";
+  if (!round.over.lost && isTeams()) {
+    const best = [...round.line.a, ...round.line.b].map((s) => ({ s, taps: count(s) })).sort((x, y) => y.taps - x.taps)[0], av = round.over.average;
+    detail = `Taps each: your side ${av[side].toFixed(1)}, theirs ${av[opp].toFixed(1)}`;
+    if (best.taps && seat(best.s)) detail += `\n⚡ Fastest: ${best.s === mySeat ? 'you' : seat(best.s).name}, ${best.taps}`;
+  } else if (!round.over.lost) detail = `Taps: you ${count(mySeat)}, ${seat(opp).name} ${count(opp)}`;
+  setText('overDetail', detail);
+  show('swap', isTeams());
   setText('overStatus', readyLine());
   $('again').disabled = mine.ready >= n;
   const g = $('winner').getContext('2d'), w = round.over.winner, beat = Math.sin(time * 7);
   g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 220, 130);
-  (w ? teams[w] : [teams.a[0], teams.b[0]]).map((id, i) => ({ id, i })).reverse().forEach(({ id, i }) => {
-    const x = w ? [110, 48, 172][i] : [70, 150][i];
+  const cast = w ? teams[w] : [teams.a[0], teams.b[0]];
+  cast.map((id, i) => ({ id, i })).reverse().forEach(({ id, i }) => {
+    const x = cast.length === 2 ? [70, 150][i] : [110, 48, 172][i];
     drawPerson(g, x, 122 - Math.abs(Math.sin(time * 6 + i)) * 8, { ...guestLook(id, w || (i ? 'b' : 'a')), s: w && i ? 1.2 : 1.5, up: true, lean: beat * 0.05 });
   });
 }
