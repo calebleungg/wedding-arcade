@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#fde8ec">
+<meta name="description" content="Wait for “Cake!”, then grab it first. Two to six players, each on their own phone.">
+<meta name="robots" content="noindex">
+<title>Last Slice</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍰</text></svg>">
+<style>
+  :root {
+    --plum: #5b3a4a;
+    --rose: #e8839b;
+    --blush: #fde8ec;
+    --gold: #c9973a;
+    --round: ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --script: "Snell Roundhand", "Savoye LET", "Dancing Script", "Brush Script MT", cursive;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    background: var(--blush); color: var(--plum); font-family: var(--round);
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: none;
+  }
+  body { display: flex; justify-content: center; align-items: center; }
+  #stage {
+    position: relative; width: 100vw; height: 100vh; height: 100dvh;
+    max-width: 480px; overflow: hidden; background: #fdf1f4;
+  }
+  @media (min-width: 520px) {
+    #stage { height: min(100dvh, 900px); border-radius: 28px; box-shadow: 0 20px 60px rgba(91, 58, 74, .25); }
+  }
+  canvas#c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  #hud {
+    position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0; pointer-events: none;
+  }
+  .pill {
+    background: rgba(255, 255, 255, .8); border-radius: 999px; padding: 6px 14px;
+    font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums;
+    box-shadow: 0 2px 8px rgba(91, 58, 74, .12);
+  }
+  #mute {
+    margin-left: auto; pointer-events: auto; border: 0; width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(255, 255, 255, .8); font-size: 18px; box-shadow: 0 2px 8px rgba(91, 58, 74, .12);
+  }
+
+  #banner {
+    position: absolute; left: 0; right: 0; top: 13%; text-align: center; pointer-events: none;
+    font-family: var(--script); font-size: 42px; font-weight: 700; color: var(--rose); opacity: 0; padding: 0 16px;
+    text-shadow: -2px 0 #fff, 2px 0 #fff, 0 -2px #fff, 0 2px #fff, -2px -2px #fff, 2px 2px #fff, -2px 2px #fff, 2px -2px #fff, 0 4px 14px rgba(91, 58, 74, .3);
+  }
+  #banner.number { font-size: 120px; line-height: 1; }
+  #banner.show { animation: banner 2.6s ease-out forwards; }
+  @keyframes banner {
+    0% { opacity: 0; transform: translateY(20px) scale(.8); }
+    15% { opacity: 1; transform: translateY(0) scale(1.05); }
+    25% { transform: scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-24px); }
+  }
+
+  .overlay {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 24px; text-align: center;
+    background: rgba(255, 244, 247, .88); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  }
+  .hidden { display: none !important; }
+  .couple { letter-spacing: .32em; text-transform: uppercase; font-size: 13px; font-weight: 700; color: var(--gold); }
+  h1 { font-family: var(--script); font-size: 58px; line-height: 1; margin: 0 0 6px; color: var(--rose); font-weight: 700; }
+  h2 { font-family: var(--script); font-size: 40px; line-height: 1.1; margin: 0; color: var(--rose); font-weight: 700; }
+  .label { font-weight: 700; font-size: 15px; opacity: .8; }
+  #hero { width: 230px; height: 128px; margin: -6px 0 -4px; }
+  .faces { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; width: 100%; max-width: 344px; }
+  .face {
+    border: 3px solid transparent; border-radius: 14px; background: #fff; padding: 2px; aspect-ratio: 1; min-width: 0;
+    box-shadow: 0 2px 8px rgba(91, 58, 74, .12); transition: transform .15s, border-color .15s; touch-action: manipulation;
+  }
+  .face img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .face.sel { border-color: var(--rose); transform: scale(1.12); }
+  .btn {
+    border: 0; border-radius: 999px; font: inherit; font-weight: 800; font-size: 20px; color: #fff;
+    background: var(--rose); padding: 14px 44px; box-shadow: 0 5px 0 #c9647d, 0 10px 20px rgba(232, 131, 155, .35);
+  }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #c9647d; }
+  .btn.ghost { background: #fff; color: var(--plum); box-shadow: 0 4px 14px rgba(91, 58, 74, .12); font-size: 15px; padding: 10px 18px; }
+  .home {
+    position: absolute; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px);
+    background: #fff; color: var(--plum); text-decoration: none; border-radius: 999px; padding: 9px 16px 9px 12px;
+    font-weight: 800; font-size: 15px; line-height: 22px; box-shadow: 0 4px 14px rgba(91, 58, 74, .12); touch-action: manipulation;
+  }
+  .home:active { transform: translateY(2px); }
+  @media (max-height: 620px) {   /* short screens: just the arrow, clear of the title */
+    .home { width: 40px; padding: 9px 0; text-align: center; }
+    .home span { display: none; }
+  }
+  .hint { font-size: 14px; line-height: 1.45; opacity: .75; max-width: 280px; }
+  .name {
+    font: inherit; font-weight: 800; font-size: 18px; text-align: center; color: var(--plum);
+    width: 240px; padding: 11px 16px; border-radius: 999px; border: 3px solid #f6cfd8; background: #fff;
+    outline: none; -webkit-user-select: text; user-select: text; touch-action: manipulation;
+  }
+  .name::placeholder { color: #d3a9b6; font-weight: 700; }
+  .name:focus { border-color: var(--rose); }
+  .name.shake { animation: shake .4s; border-color: var(--rose); }
+  @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .btn:disabled { background: #d9b9c2; box-shadow: 0 5px 0 #c3a0aa; }
+  .error { color: #b3405c; font-weight: 800; font-size: 15px; line-height: 1.35; max-width: 290px; }
+  .code { font-size: 38px; line-height: 1; font-weight: 900; letter-spacing: .16em; margin-right: -.16em; }
+  #codeInput { width: 210px; font-size: 38px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; padding: 8px 10px 8px 16px; }
+  #qr { width: 128px; height: 128px; border-radius: 18px; background: #fff; box-shadow: 0 4px 14px rgba(91, 58, 74, .12); image-rendering: pixelated; }
+  /* The lobby: the invite in a strip, above everyone who's here. */
+  #invite { display: flex; align-items: center; gap: 16px; }
+  #invite .how { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  #invite .btn { padding: 7px 16px; font-size: 14px; }
+  #guests { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 344px; }
+  .slot { --seat: #e8839b; display: flex; align-items: center; gap: 7px; min-width: 0; height: 48px; padding: 3px 10px 3px 6px; border-radius: 16px; background: #fff; font-weight: 800; font-size: 15px; border: 2px solid transparent; border-left: 6px solid var(--seat); box-shadow: 0 3px 10px rgba(91, 58, 74, .1); }
+  .slot img { width: 36px; height: 36px; object-fit: contain; flex: none; }
+  .slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot.ready { border-color: #86bf98; border-left-color: var(--seat); }
+  .slot.ready::after { content: "✓"; margin-left: auto; color: #4d8566; font-weight: 900; }
+  .slot.quiet { opacity: .45; }
+  .slot.empty { justify-content: center; opacity: .55; font-weight: 700; border-left-width: 2px; border-color: transparent; box-shadow: none; }
+
+  /* The result */
+  #winner { width: 220px; height: 120px; margin-bottom: -6px; }
+  #results { display: flex; flex-direction: column; gap: 5px; width: 100%; max-width: 330px; }
+  .result { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 10px; border-radius: 14px; background: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 2px 8px rgba(91, 58, 74, .1); }
+  .result.me { outline: 3px solid var(--rose); }
+  .result .place { width: 24px; flex: none; text-align: center; opacity: .8; }
+  .result img { width: 32px; height: 32px; object-fit: contain; flex: none; }
+  .result .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .result .crown { flex: none; font-size: 13px; }
+  .result .best { flex: none; margin-left: auto; font-size: 13px; font-weight: 700; opacity: .65; font-variant-numeric: tabular-nums; }
+  .result .pts { flex: none; min-width: 26px; text-align: right; font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+
+  /* What the couple are calling out */
+  #bubble {
+    --room: 120px; position: absolute; left: 0; right: 0; margin: 0 auto; width: fit-content; height: var(--room); min-width: 210px; max-width: calc(100% - 28px); padding: 0 24px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; white-space: nowrap;
+    background: #fff; border-radius: 34px; box-shadow: 0 8px 24px rgba(91, 58, 74, .2); pointer-events: none;
+    animation: pop .12s ease-out;
+  }
+  #bubble::after { content: ""; position: absolute; left: 50%; bottom: -13px; margin-left: -14px; border: 14px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  /* The pop is only a change of size, so the word can be read from its first frame. */
+  @keyframes pop { from { transform: scale(.92); } }
+  #says { --long: 1; font-weight: 900; line-height: 1.1; font-size: min(calc(var(--room) * .3), calc(30px / var(--long) * 1.15)); }
+  #small { font-weight: 700; font-size: 15px; opacity: .8; white-space: normal; }
+  #small:empty { display: none; }
+  #bubble.word #says { font-size: min(calc(var(--room) * .62), calc(82px / var(--long))); }
+  #bubble.out #says { opacity: .3; font-size: calc(var(--room) * .4); }
+  #bubble.good #says { color: #4d8566; }
+  #bubble.bad #says { color: #b3405c; }
+  #bubble.dots { min-width: 120px; }
+  #bubble.dots #says { font-size: 44px; line-height: .7; opacity: .35; }
+  .status { font-weight: 800; font-size: 16px; min-height: 22px; }
+  @media (max-height: 700px) {
+    .overlay { gap: 9px; padding: 14px; }
+    h1 { font-size: 46px; }
+    #hero { width: 180px; height: 100px; }
+    #qr { width: 108px; height: 108px; }
+    .code { font-size: 32px; }
+    .faces { max-width: 308px; }
+    .btn { padding: 11px 40px; }
+    .slot { height: 40px; }
+    .slot img { width: 30px; height: 30px; }
+    #winner { width: 165px; height: 90px; }
+    .result { height: 34px; }
+    .result img { width: 27px; height: 27px; }
+  }
+  @media (max-height: 620px) {
+    #menuHint { display: none; }
+    #menu .btn.ghost { padding: 9px 12px; font-size: 14px; }
+    #qr { width: 84px; height: 84px; }
+    #invite .label { display: none; }
+    .slot { height: 34px; }
+    .slot img { width: 25px; height: 25px; }
+    #winner { display: none; }
+    #menu .row { flex-wrap: nowrap; gap: 6px; }
+  }
+
+  #rotate {
+    display: none; position: fixed; inset: 0; z-index: 10; align-items: center; justify-content: center;
+    background: var(--blush); font-size: 20px; font-weight: 800; padding: 24px; text-align: center;
+  }
+  #rotate.show { display: flex; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="pill" id="score"></div>
+    <button id="mute" aria-label="Toggle sound">🔊</button>
+  </div>
+  <div id="bubble" class="hidden"><div id="says"></div><div id="small"></div></div>
+  <div id="banner"></div>
+
+  <div id="menu" class="overlay">
+    <a class="home" href="../" aria-label="All games">‹<span> All games</span></a>
+    <div class="couple" id="coupleName"></div>
+    <h1 id="title"></h1>
+    <canvas id="hero" width="460" height="256"></canvas>
+    <div class="label">Pick your player</div>
+    <div class="faces" id="faces"></div>
+    <input id="nameInput" class="name" type="text" maxlength="16" placeholder="Your name" aria-label="Your name"
+           autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <div class="error hidden" id="menuError" role="alert"></div>
+    <button class="btn" id="create">Start a game</button>
+    <div class="row">
+      <button class="btn ghost" id="openJoin">Join with a code</button>
+      <button class="btn ghost" id="practise">Play the computer</button>
+    </div>
+    <div class="hint" id="menuHint">Two to six players, each on their own phone. Wait for “Cake!”, then grab it first. Fall for a fake and it costs you a point!</div>
+  </div>
+
+  <div id="join" class="overlay hidden">
+    <h2>Join a game</h2>
+    <div class="label">Type the code on your friend's phone</div>
+    <input id="codeInput" class="name" type="text" maxlength="4" placeholder="ABCD" aria-label="Game code"
+           autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <div class="error hidden" id="joinError" role="alert"></div>
+    <button class="btn" id="joinGo">Join</button>
+    <button class="btn ghost" id="joinBack">Back</button>
+  </div>
+
+  <div id="lobby" class="overlay hidden">
+    <h2 id="lobbyTitle"></h2>
+    <div id="invite">
+      <canvas id="qr" width="400" height="400"></canvas>
+      <div class="how">
+        <div class="label">or type this code</div>
+        <div class="code" id="code"></div>
+        <button class="btn ghost" id="share">Send a link</button>
+      </div>
+    </div>
+    <div id="guests"></div>
+    <div class="status" id="lobbyStatus" role="status"></div>
+    <button class="btn" id="ready">I'm ready!</button>
+    <button class="btn ghost hidden" id="without">Start without them</button>
+    <button class="btn ghost" id="lobbyLeave">Leave</button>
+  </div>
+
+  <div id="over" class="overlay hidden">
+    <canvas id="winner" width="440" height="240"></canvas>
+    <h2 id="overMsg"></h2>
+    <div class="label hidden" id="overNote">The connection dropped, so that game doesn't count.</div>
+    <div id="results"></div>
+    <div class="status" id="overStatus" role="status"></div>
+    <button class="btn" id="again">Play again!</button>
+    <button class="btn ghost hidden" id="overWithout">Start without them</button>
+    <div class="row">
+      <button class="btn ghost" id="invite2">Invite more</button>
+      <button class="btn ghost" id="overLeave">Leave</button>
+    </div>
+  </div>
+</div>
+<div id="rotate">Please turn your phone upright to play 💕</div>
+<script src="../tug-of-vows/qr.js"></script>
+<script src="game.js?1"></script>
+</body>
+</html>

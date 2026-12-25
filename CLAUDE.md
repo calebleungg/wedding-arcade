@@ -11,6 +11,8 @@ The menu for Jenny & Caleb's wedding games. Guests open it on their phones and p
 
 A fourth game, **Tug of Vows**, lives in this repo's `tug-of-vows/` folder: https://calebleungg.github.io/wedding-arcade/tug-of-vows/. It is a tapping race between phones, 1 v 1 or in teams of up to three a side, with no leaderboard.
 
+A fifth, **Last Slice**, lives in `last-slice/`: https://calebleungg.github.io/wedding-arcade/last-slice/. It is a reaction game for two to six phones: grab when the couple shout "Cake!", not when it's a fake. It isn't on the menu yet.
+
 ## How it is built
 
 - Plain HTML, CSS and JavaScript. No build step, no dependencies. This repo is one `index.html`; each game is `index.html` + `game.js` + `assets/`.
@@ -39,10 +41,18 @@ One Firebase Realtime Database (project `leap-of-love-2f1f30`) holds all three b
 - Faces come from `../aisle-be-there/assets/`.
 - **Test links:** `?demo` plays the computer by itself; add `&nobot` to tap by hand. Neither touches the database. On localhost, `?db=http://127.0.0.1:9000` uses another database.
 
+## Last Slice
+
+- It works like Tug of Vows, with everyone for themselves, and uses its `qr.js`. The rooms are in `/slice/<code>`; their shape is described above `STAMP` in `last-slice/game.js`.
+- Every phone works out the same words and timing from the code and game number (`script()`), so changing the words, `DECOYS` or the timings also needs the `game.js?N` number in `index.html` raised. Two phones on different versions would disagree.
+- Each phone times its own player from when the word appears on its own screen, so lag doesn't decide who wins. Keep `standings()` free of anything only one phone knows.
+- The game carries on if any player leaves, including whoever started it.
+- **Test links:** the same as Tug of Vows: `?demo`, `&nobot` and, on localhost, `?db=`.
+
 ## Test
 
     node tools/smoke.js                    # local checkouts, side by side
     node tools/smoke.js --live             # the deployed site
     node tools/smoke.js --shots /tmp/shots # also save screenshots
 
-It opens the menu, plays every game to game over and checks its leaderboard. Locally it also plays Tug of Vows between two phones, and in teams. The database is faked, so nothing reaches the real one. It needs Playwright with Chromium.
+It opens the menu, plays every game to game over and checks its leaderboard. Locally it also plays Tug of Vows and Last Slice between phones. It takes about a minute and a half, the length of a game of Last Slice. The database is faked, so nothing reaches the real one. It needs Playwright with Chromium.
