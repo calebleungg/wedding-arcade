@@ -11,7 +11,7 @@ The menu for Jenny & Caleb's wedding games. Guests open it on their phones and p
 
 A fourth game, **Tug of Vows**, lives in this repo's `tug-of-vows/` folder: https://calebleungg.github.io/wedding-arcade/tug-of-vows/. It is a tapping race between phones, 1 v 1 or in teams of up to three a side, with no leaderboard.
 
-A fifth, **Last Slice**, lives in `last-slice/`: https://calebleungg.github.io/wedding-arcade/last-slice/. It is a reaction game for two to six phones: grab when the couple shout "Cake!", not when it's a fake. It isn't on the menu yet.
+A fifth, **Last Slice**, lives in `last-slice/`: https://calebleungg.github.io/wedding-arcade/last-slice/. It is a reaction game for two to six phones: grab when the couple shout "Cake!", not when it's a fake.
 
 ## How it is built
 

@@ -125,10 +125,12 @@ function fakeDatabase() {
       await page.click('.home');
       await page.waitForURL('**/wedding-arcade/');
     }
-    await page.click('[data-game="tug"]');
-    await page.waitForURL('**/wedding-arcade/tug-of-vows/');
-    await page.click('.home');
-    await page.waitForURL('**/wedding-arcade/');
+    for (const [key, folder] of [['tug', 'tug-of-vows'], ['slice', 'last-slice']]) {
+      await page.click(`[data-game="${key}"]`);
+      await page.waitForURL(`**/wedding-arcade/${folder}/`);
+      await page.click('.home');
+      await page.waitForURL('**/wedding-arcade/');
+    }
   }));
 
   for (const game of GAMES) {
