@@ -274,7 +274,7 @@ async function joinGame(c) {
     // Coming back to a seat keeps it. Otherwise take an empty one; the database refuses any that's in use.
     if (old) sat = { ...found.p[old], ...await call('PATCH', `${c}/p/${old}`, { hb: STAMP, left: false }) };
     else {
-      const free = (x) => !found.p[x] || found.p[x].left;
+      const free = (x) => (!found.p[x] || found.p[x].left ? 1 : 0);
       const seats = (found.max === SIDE_MAX ? SEATS : ['a', 'b']).slice(1).sort((x, y) => free(y) - free(x));
       for (s of seats) {
         sat = await call('PUT', `${c}/p/${s}`, me()).catch((e) => { if (e instanceof Refused) return null; throw e; });
