@@ -7,9 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#fde8ec">
 <meta name="robots" content="noindex">
-<meta name="description" content="Three little games for Jenny &amp; Caleb's wedding. Pick one and play.">
+<meta name="description" content="Four little games for Jenny &amp; Caleb's wedding. Pick one and play.">
 <meta property="og:title" content="Wedding Arcade · Jenny &amp; Caleb">
-<meta property="og:description" content="Three little games for our wedding. Pick one and play.">
+<meta property="og:description" content="Four little games for our wedding. Pick one and play.">
 <title>Wedding Arcade · Jenny &amp; Caleb</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💍</text></svg>">
 <style>
@@ -85,6 +85,7 @@
   }
   .game:nth-child(2) { animation-delay: .07s; }
   .game:nth-child(3) { animation-delay: .14s; }
+  .game:nth-child(4) { animation-delay: .21s; }
   @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
   .game:active { transform: scale(.975); box-shadow: 0 2px 6px rgba(91, 58, 74, .14); }
   .game:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
@@ -183,7 +184,7 @@
   <header>
     <div class="couple">Jenny &amp; Caleb</div>
     <h1>Wedding Arcade</h1>
-    <p class="lede">Three little games. Pick one and play!</p>
+    <p class="lede">Four little games. Pick one and play!</p>
   </header>
 
   <nav class="games" aria-label="Games">
@@ -294,9 +295,34 @@
         <div class="row"><span class="play">Play</span><div class="stats"><span class="champ hidden"></span><span class="best hidden"></span></div></div>
       </div>
     </a>
+    <a class="game" href="tug-of-vows/" data-game="tug">
+      <div class="art">
+        <svg viewBox="0 0 112 132" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="112" height="132" fill="#cfe3b8"/>
+          <rect y="22" width="112" height="22" fill="#c3dcab"/><rect y="110" width="112" height="22" fill="#c3dcab"/>
+          <rect y="50" width="112" height="60" fill="url(#tiles)"/>
+          <rect y="52" width="112" height="1.500" fill="#e9c46a"/><rect y="106.500" width="112" height="1.500" fill="#e9c46a"/>
+          <path d="M12 34l1-4M15 34v-4.500M18 34l-1-4M92 126l1-4M95 126v-4.500M98 126l-1-4" stroke="#a9c98f" stroke-width="1.200" stroke-linecap="round"/>
+          <!-- the rope, pulled both ways -->
+          <path d="M-4 88H56" stroke="#e8839b" stroke-width="5"/><path d="M56 88H116" stroke="#6aa583" stroke-width="5"/>
+          <path d="M-4 88H116" stroke="#fff" stroke-width="1.600" stroke-dasharray="4 5" opacity=".8"/>
+          <ellipse cx="38" cy="103" rx="13" ry="3" fill="rgba(91,58,74,.14)"/><ellipse cx="74" cy="103" rx="13" ry="3" fill="rgba(91,58,74,.14)"/>
+          <use href="#bride" transform="translate(37 102) rotate(-7) scale(.56)"/>
+          <use href="#groom" transform="translate(75 102) rotate(7) scale(.56)"/>
+          <path d="M56 88q-6-8-11-3q0 8 11 3q6-8 11-3q0 8-11 3Z" fill="#e9b949" stroke="#fff" stroke-width=".9"/>
+          <path d="M56 91.500s-4-2.600-4-5.500a2.300 2.300 0 0 1 4-1.500 2.300 2.300 0 0 1 4 1.500c0 2.900-4 5.500-4 5.500z" fill="#e8839b" stroke="#fff" stroke-width=".7"/>
+          <g><circle cx="20" cy="50" r="2.600" fill="#f9b0c3"/><circle cx="56" cy="50" r="2.600" fill="#fff"/><circle cx="92" cy="50" r="2.600" fill="#f9b0c3"/><circle cx="20" cy="110" r="2.600" fill="#fff"/><circle cx="56" cy="110" r="2.600" fill="#f9b0c3"/><circle cx="92" cy="110" r="2.600" fill="#fff"/></g>
+        </svg>
+      </div>
+      <div class="info">
+        <h2>Tug of Vows</h2>
+        <p class="tag">Grab a friend and tap fastest to win the rope.</p>
+        <div class="row"><span class="play">Play</span><div class="stats"><span class="best">📱 2 phones</span></div></div>
+      </div>
+    </a>
   </nav>
 
-  <footer>Add your name in any game to join its leaderboard 🏆</footer>
+  <footer>Add your name in a solo game to join its leaderboard 🏆</footer>
 </main>
 
 <script>
@@ -306,6 +332,7 @@
 /* ───────────────────────── Edit me ───────────────────────── */
 // The games' shared Firebase Realtime Database. Leave '' to hide the leaders.
 const LB_URL = 'https://leap-of-love-2f1f30-default-rtdb.asia-southeast1.firebasedatabase.app';
+// Tug of Vows is a two-player match, so it has no leaderboard.
 // data-game on each card → that game's leaderboard path and the prefix of the keys it saves on this phone.
 const GAMES = {
   leap: { path: 'scores', key: 'leap' },

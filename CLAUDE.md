@@ -9,7 +9,7 @@ The menu for Jenny & Caleb's wedding games. Guests open it on their phones and p
 | `aisle-be-there` | Tap and swipe to hop up the aisle | https://calebleungg.github.io/aisle-be-there/ |
 | `tiers-of-joy` | Tap to stack a wedding cake | https://calebleungg.github.io/tiers-of-joy/ |
 
-A fourth game, **Tug of Vows**, lives in this repo's `tug-of-vows/` folder: https://calebleungg.github.io/wedding-arcade/tug-of-vows/. It is a tapping race between two phones, and it is **not on the menu yet**.
+A fourth game, **Tug of Vows**, lives in this repo's `tug-of-vows/` folder: https://calebleungg.github.io/wedding-arcade/tug-of-vows/. It is a tapping race between two phones, with no leaderboard.
 
 ## How it is built
 
