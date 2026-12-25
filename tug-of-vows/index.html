@@ -116,6 +116,32 @@
   #codeInput { width: 210px; font-size: 38px; font-weight: 900; letter-spacing: .16em; text-transform: uppercase; padding: 8px 10px 8px 16px; }
   #qr { width: 176px; height: 176px; border-radius: 18px; background: #fff; box-shadow: 0 4px 14px rgba(91, 58, 74, .12); image-rendering: pixelated; }
   #invite { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  #invite .how { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .starts { flex-wrap: nowrap; }
+  .starts .btn { padding: 14px 32px; white-space: nowrap; }
+
+  /* The team lobby: the invite shrinks to a strip, above the two sides. */
+  .teams #invite { flex-direction: row; gap: 16px; }
+  .teams #invite .how { gap: 7px; }
+  .teams #qr { width: 128px; height: 128px; }
+  .teams .code { font-size: 38px; }
+  .teams #invite .btn { padding: 7px 16px; font-size: 14px; }
+  #teams { display: flex; gap: 10px; width: 100%; max-width: 348px; }
+  .side { --team: #e8839b; --deep: #c9647d; flex: 1; min-width: 0; background: #fff; border-radius: 22px; padding: 10px 8px 14px; box-shadow: 0 4px 14px rgba(91, 58, 74, .12); }
+  .side[data-side="b"] { --team: #6aa583; --deep: #4d8566; }
+  .side .who { font-weight: 900; font-size: 16px; color: var(--deep); margin-bottom: 7px; }
+  .slots { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .slot { display: flex; align-items: center; gap: 6px; height: 42px; padding: 3px 8px 3px 5px; border-radius: 13px; background: #fdf3f5; font-weight: 800; font-size: 14px; border: 2px solid transparent; }
+  .side[data-side="b"] .slot { background: #f0f7f1; }
+  .slot img { width: 32px; height: 32px; object-fit: contain; flex: none; }
+  .slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot.ready { border-color: #86bf98; }
+  .slot.ready::after { content: "✓"; margin-left: auto; color: #4d8566; font-weight: 900; }
+  .slot.quiet { opacity: .45; }
+  .slot.empty { justify-content: center; opacity: .5; font-weight: 700; }
+  .side .btn { background: var(--team); box-shadow: 0 4px 0 var(--deep); font-size: 15px; padding: 8px 18px; }
+  .side .btn:disabled { background: #f3e9ec; color: var(--plum); box-shadow: none; opacity: .75; }
+  #overDetail { white-space: pre-line; line-height: 1.5; }
   .versus { display: flex; align-items: center; gap: 10px; }
   .versus b { font-family: var(--script); font-size: 30px; color: var(--gold); }
   .card { width: 128px; border-radius: 22px; background: #fff; padding: 8px 8px 10px; box-shadow: 0 4px 14px rgba(91, 58, 74, .12); border: 3px solid transparent; }
@@ -135,10 +161,19 @@
     #qr { width: 144px; height: 144px; }
     .faces { max-width: 308px; }
     .btn { padding: 11px 40px; }
+    .starts .btn { padding: 11px 28px; }
+    .teams #qr { width: 100px; height: 100px; }
+    .teams .code { font-size: 32px; }
+    .slot { height: 36px; }
+    .slot img { width: 27px; height: 27px; }
   }
   @media (max-height: 620px) {
     #menuHint { display: none; }
     #menu .btn.ghost { padding: 9px 12px; font-size: 14px; }
+    .teams #qr { width: 84px; height: 84px; }
+    .teams #invite .label { display: none; }
+    .slot { height: 31px; }
+    .slot img { width: 22px; height: 22px; }
     #menu .row { flex-wrap: nowrap; gap: 6px; }
   }
 
@@ -165,17 +200,20 @@
     <div class="couple" id="coupleName"></div>
     <h1 id="title"></h1>
     <canvas id="hero" width="460" height="256"></canvas>
-    <div class="label">Pick your team captain</div>
+    <div class="label">Pick your player</div>
     <div class="faces" id="faces"></div>
     <input id="nameInput" class="name" type="text" maxlength="16" placeholder="Your name" aria-label="Your name"
            autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done">
     <div class="error hidden" id="menuError" role="alert"></div>
-    <button class="btn" id="create">Start a game</button>
+    <div class="row starts">
+      <button class="btn" id="create">1 v 1</button>
+      <button class="btn" id="createTeam">Teams</button>
+    </div>
     <div class="row">
       <button class="btn ghost" id="openJoin">Join with a code</button>
       <button class="btn ghost" id="practise">Play the computer</button>
     </div>
-    <div class="hint" id="menuHint">Two phones, one rope. Tap as fast as you can to pull the happy couple over your line!</div>
+    <div class="hint" id="menuHint">Everyone plays on their own phone. Tap as fast as you can to pull the happy couple over your line! Teams are up to three a side.</div>
   </div>
 
   <div id="join" class="overlay hidden">
@@ -192,14 +230,20 @@
     <h2 id="lobbyTitle"></h2>
     <div id="invite">
       <canvas id="qr" width="400" height="400"></canvas>
-      <div class="label">or type this code</div>
-      <div class="code" id="code"></div>
-      <button class="btn ghost" id="share">Send a link</button>
+      <div class="how">
+        <div class="label">or type this code</div>
+        <div class="code" id="code"></div>
+        <button class="btn ghost" id="share">Send a link</button>
+      </div>
     </div>
     <div class="versus hidden" id="versus">
       <div class="card" id="cardMe"><canvas width="212" height="236"></canvas><div class="nm"></div><div class="st"></div></div>
       <b>vs</b>
       <div class="card" id="cardOpp"><canvas width="212" height="236"></canvas><div class="nm"></div><div class="st"></div></div>
+    </div>
+    <div class="hidden" id="teams">
+      <div class="side" data-side="a"><div class="who">Bride's side</div><div class="slots"></div><button class="btn">Join</button></div>
+      <div class="side" data-side="b"><div class="who">Groom's side</div><div class="slots"></div><button class="btn">Join</button></div>
     </div>
     <div class="status" id="lobbyStatus" role="status"></div>
     <button class="btn hidden" id="ready">I'm ready!</button>
@@ -214,11 +258,14 @@
     <div class="label" id="overDetail"></div>
     <div class="status" id="overStatus" role="status"></div>
     <button class="btn" id="again">Rematch!</button>
-    <button class="btn ghost" id="overLeave">Leave</button>
+    <div class="row">
+      <button class="btn ghost hidden" id="swap">Change sides</button>
+      <button class="btn ghost" id="overLeave">Leave</button>
+    </div>
   </div>
 </div>
 <div id="rotate">Please turn your phone upright to play 💕</div>
 <script src="qr.js"></script>
-<script src="game.js"></script>
+<script src="game.js?2"></script>
 </body>
 </html>
