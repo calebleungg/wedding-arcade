@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Smoke test for the arcade menu and all three games, on a phone-sized screen.
+// Smoke test for the arcade menu and every game, on a phone-sized screen.
+// Tug of Vows is played against the computer and, locally, between two phones.
 //
 //   node tools/smoke.js                     test the local checkouts (the four repos side by side)
 //   node tools/smoke.js --live              test the deployed site
@@ -47,6 +48,43 @@ function serve() {
     if (!known || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
+}
+
+// A stand-in for the Firebase database that connects the two phones in Tug of Vows:
+// reads, writes and the live feed, without the access rules.
+function fakeDatabase() {
+  let data = {};
+  const feeds = new Set();
+  const stamp = (v) => (v && v['.sv'] ? Date.now() : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, stamp(x)])) : v);
+  const get = (keys) => keys.reduce((at, k) => (at && at[k] !== undefined ? at[k] : null), data);
+  const set = (keys, v) => { let at = data; for (const k of keys.slice(0, -1)) at = at[k] || (at[k] = {}); at[keys[keys.length - 1]] = v; };
+  const event = (res, kind, path, v) => res.write(`event: ${kind}\ndata: ${JSON.stringify({ path, data: v })}\n\n`);
+  const server = http.createServer((req, res) => {
+    const keys = req.url.split('?')[0].replace(/\.json$/, '').split('/').filter(Boolean);
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,PUT,PATCH' };
+    if (req.method === 'OPTIONS') { res.writeHead(200, cors); res.end(); return; }
+    if ((req.headers.accept || '').includes('event-stream')) {
+      res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream' });
+      event(res, 'put', '/', get(keys));
+      const feed = { res, room: keys.join('/') };
+      feeds.add(feed); req.on('close', () => feeds.delete(feed));
+      return;
+    }
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      let out = get(keys);
+      if (req.method !== 'GET') {
+        out = stamp(JSON.parse(body));
+        if (req.method === 'PATCH') for (const [k, v] of Object.entries(out)) set([...keys, k], v); else set(keys, out);
+        for (const f of feeds) {
+          if (keys.slice(0, 2).join('/') === f.room) event(f.res, req.method.toLowerCase(), `/${keys.slice(2).join('/')}`, out);
+        }
+      }
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' }); res.end(JSON.stringify(out));
+    });
   });
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
 }
@@ -114,10 +152,49 @@ function serve() {
       if (!calls.includes(`GET /${game.path}.json`)) throw new Error(`did not read /${game.path}`);
     }));
   }
+
+  const tugUrl = `${base}/wedding-arcade/tug-of-vows/`;
+  const isOver = (page) => page.waitForSelector('#over:not(.hidden)', { timeout: 45000 });
+  checks.push(check('tug-of-vows against the computer', async (page, calls) => {
+    await page.goto(tugUrl);
+    await page.fill('#nameInput', 'Smoke');
+    await page.click('#practise');
+    await page.waitForFunction(() => document.querySelector('#timer').textContent === '13', null, { timeout: 15000 });
+    for (let i = 0; i < 5; i++) await page.touchscreen.tap(195, 780);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'tug-of-vows-playing.png') });
+    await isOver(page);
+    if (!/you [1-9]/.test(await page.textContent('#overDetail'))) throw new Error('taps were not counted');
+    if (calls.length) throw new Error('playing the computer used the database');
+  }));
+  let db = null;
+  if (!LIVE) {
+    db = await fakeDatabase();
+    const query = `?db=http://127.0.0.1:${db.address().port}`;
+    checks.push(check('tug-of-vows on two phones', async (one) => {
+      const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+      try {
+        const two = await context.newPage();
+        await one.goto(tugUrl + query);
+        await one.fill('#nameInput', 'One');
+        await one.click('#create');
+        await one.waitForFunction(() => /^[A-Z]{4}$/.test(document.querySelector('#code').textContent));
+        await two.goto(`${tugUrl}${query}&join=${await one.textContent('#code')}`);
+        await two.fill('#nameInput', 'Two');
+        await two.click('#create');
+        for (const page of [one, two]) await page.click('#ready');
+        await one.waitForFunction(() => document.querySelector('#timer').textContent === '13', null, { timeout: 15000 });
+        for (let i = 0; i < 5; i++) await one.touchscreen.tap(195, 780);       // only the first phone pulls
+        await Promise.all([isOver(one), isOver(two)]);
+        const scores = [await one.textContent('#overTally'), await two.textContent('#overTally')].join(', ');
+        if (scores !== '1 – 0, 0 – 1') throw new Error(`the phones disagree about who won: ${scores}`);
+      } finally { await context.close(); }
+    }));
+  }
   await Promise.all(checks);
 
   await browser.close();
   if (server) server.close();
+  if (db) db.close();
   console.log(failed ? `${failed} failed` : 'All good');
   process.exit(failed ? 1 : 0);
 })();
