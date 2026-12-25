@@ -25,13 +25,15 @@ const GAMES = [
 const BOARD = { test1: { name: 'Smoke Test', score: 1234, who: 'jenny', t: 1 } };
 
 // Keeps pressing the key until the game-over screen, with its scores, is up.
+// The timing varies because a steady rhythm can bounce between the same platforms forever.
 async function gameOver(page, key) {
   const end = Date.now() + 40000;
   while (Date.now() < end) {
     if (await page.$('#over:not(.hidden) #overBoard >> text=Smoke Test')) return;
     await page.keyboard.down(key);
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(50 + Math.random() * 450);
     await page.keyboard.up(key);
+    await page.waitForTimeout(Math.random() * 300);
   }
   throw new Error('never reached the game-over screen');
 }
