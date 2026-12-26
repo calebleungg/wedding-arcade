@@ -13,6 +13,8 @@ A fourth game, **Tug of Vows**, lives in this repo's `tug-of-vows/` folder: http
 
 A fifth, **Last Slice**, lives in `last-slice/`: https://calebleungg.github.io/wedding-arcade/last-slice/. It is a reaction game for two to six phones: grab when the couple shout "Cake!", not when it's a fake.
 
+A sixth, **Bouquet Bomb**, lives in `bouquet-bomb/`: https://calebleungg.github.io/wedding-arcade/bouquet-bomb/. It is hot potato for two to six phones: flick the ticking bouquet to someone else before it goes off. The last guest standing wins.
+
 ## How it is built
 
 - Plain HTML, CSS and JavaScript. No build step, no dependencies. This repo is one `index.html`; each game is `index.html` + `game.js` + `assets/`.
@@ -49,10 +51,18 @@ One Firebase Realtime Database (project `leap-of-love-2f1f30`) holds all three b
 - The game carries on if any player leaves, including whoever started it.
 - **Test links:** the same as Tug of Vows: `?demo`, `&nobot` and, on localhost, `?db=`.
 
+## Bouquet Bomb
+
+- It works like Last Slice, and also uses `tug-of-vows/qr.js`. The rooms are in `/bomb/<code>`; their shape is described above `STAMP` in `bouquet-bomb/game.js`.
+- A game is a list of steps (throws and bangs). Only whoever has the bouquet writes the next one, the rules never let a step change, and every phone replays the same list. Keep `replay()` free of anything only one phone knows.
+- The fuse burns only while someone is holding the bouquet, timed on their own phone, so lag doesn't cost anyone. If the holder's phone goes quiet, the others write the step for it (`coverFor()`).
+- The fuses come from the code and game number (`script()`), so changing `fuse`, `hearts`, `CHANCE` or `LEAST` also needs the `game.js?N` number in `index.html` raised.
+- **Test links:** the same as Last Slice: `?demo`, `&nobot` and, on localhost, `?db=`.
+
 ## Test
 
     node tools/smoke.js                    # local checkouts, side by side
     node tools/smoke.js --live             # the deployed site
     node tools/smoke.js --shots /tmp/shots # also save screenshots
 
-It opens the menu, plays every game to game over and checks its leaderboard. Locally it also plays Tug of Vows and Last Slice between phones. It takes about a minute and a half, the length of a game of Last Slice. The database is faked, so nothing reaches the real one. It needs Playwright with Chromium.
+It opens the menu, plays every game to game over and checks its leaderboard. Locally it also plays Tug of Vows, Last Slice and Bouquet Bomb between phones. It takes about a minute and a half, the length of a game of Last Slice. The database is faked, so nothing reaches the real one. It needs Playwright with Chromium.

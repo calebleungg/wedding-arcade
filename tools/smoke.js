@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Smoke test for the arcade menu and every game, on a phone-sized screen.
-// Tug of Vows and Last Slice are played against the computer and, locally, between phones.
+// Tug of Vows, Last Slice and Bouquet Bomb are played against the computer and, locally, between phones.
 //
 //   node tools/smoke.js                     test the local checkouts (the four repos side by side)
 //   node tools/smoke.js --live              test the deployed site
@@ -52,7 +52,7 @@ function serve() {
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
 }
 
-// A stand-in for the Firebase database that connects the phones in Tug of Vows and Last Slice:
+// A stand-in for the Firebase database that connects the phones in Tug of Vows, Last Slice and Bouquet Bomb:
 // reads, writes and the live feed, without the access rules.
 function fakeDatabase() {
   let data = {};
@@ -125,7 +125,7 @@ function fakeDatabase() {
       await page.click('.home');
       await page.waitForURL('**/wedding-arcade/');
     }
-    for (const [key, folder] of [['tug', 'tug-of-vows'], ['slice', 'last-slice']]) {
+    for (const [key, folder] of [['tug', 'tug-of-vows'], ['slice', 'last-slice'], ['bomb', 'bouquet-bomb']]) {
       await page.click(`[data-game="${key}"]`);
       await page.waitForURL(`**/wedding-arcade/${folder}/`);
       await page.click('.home');
@@ -194,6 +194,30 @@ function fakeDatabase() {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'last-slice-playing.png') });
     await sliceOver(page);
     if (!(await slicePoints(page)).startsWith('a 10')) throw new Error(`the quickest player did not win every slice: ${await slicePoints(page)}`);
+    if (calls.length) throw new Error('playing the computer used the database');
+  }));
+
+  const bombUrl = `${base}/wedding-arcade/bouquet-bomb/`;
+  // Swipes up the screen this many milliseconds after each catch, for the first few catches.
+  const throwBouquet = (page, delay, times) => page.evaluate(([ms, most]) => {
+    let had = false, thrown = 0;
+    const touch = (type, y) => document.querySelector('#c').dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 9, clientX: 190, clientY: y }));
+    new MutationObserver(() => {
+      const has = document.querySelector('#says').textContent.startsWith('Flick');
+      if (has && !had && thrown++ < most) setTimeout(() => { touch('pointerdown', 600); touch('pointermove', 540); touch('pointerup', 530); }, ms);
+      had = has;
+    }).observe(document.querySelector('#say'), { attributes: true, subtree: true, childList: true });
+  }, [delay, times]);
+  const bombTable = (page) => page.$$eval('.result', (rows) => rows.map((r) => `${r.dataset.seat} ${r.querySelector('.best').textContent.split(',')[0]}`).join(', '));
+  checks.push(check('bouquet-bomb against the computer', async (page, calls) => {
+    await page.goto(bombUrl);
+    await page.fill('#nameInput', 'Smoke');
+    await throwBouquet(page, 200, 1);              // throws once, then holds on until it's out
+    await page.click('#practise');
+    await page.waitForSelector('#say.hot', { timeout: 60000 });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'bouquet-bomb-playing.png') });
+    await page.waitForSelector('#over:not(.hidden)', { timeout: 120000 });
+    if (!/a 1 throw$/.test(await bombTable(page))) throw new Error(`the throw was not counted: ${await bombTable(page)}`);
     if (calls.length) throw new Error('playing the computer used the database');
   }));
   let db = null;
@@ -277,6 +301,26 @@ function fakeDatabase() {
           if (points !== 'b 10, a 0, c 0') throw new Error(`wrong result: ${points}`);
         }
       } finally { await Promise.all(phones.map((c) => c.close())); }
+    }));
+    checks.push(check('bouquet-bomb on two phones', async (one) => {
+      const context = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+      try {
+        const two = await context.newPage();
+        await one.goto(bombUrl + query);
+        await one.fill('#nameInput', 'One');
+        await one.click('#create');
+        await one.waitForFunction(() => /^[A-Z]{4}$/.test(document.querySelector('#code').textContent));
+        await two.goto(`${bombUrl}${query}&join=${await one.textContent('#code')}`);
+        await two.fill('#nameInput', 'Two');
+        await two.click('#create');
+        await throwBouquet(one, 200, 99);          // the second phone never throws
+        for (const page of [one, two]) await page.click('#ready');
+        for (const page of [one, two]) await page.waitForSelector('#over:not(.hidden)', { timeout: 90000 });
+        for (const page of [one, two]) {
+          if (!/^a (\d+ throws?|no throws), b no throws$/.test(await bombTable(page))) throw new Error(`wrong result: ${await bombTable(page)}`);
+        }
+        if (await bombTable(one) !== await bombTable(two)) throw new Error('the phones disagree about the game');
+      } finally { await context.close(); }
     }));
   }
   await Promise.all(checks);
